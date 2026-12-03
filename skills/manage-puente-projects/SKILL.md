@@ -78,9 +78,11 @@ In `PUT /proyectos/{proyecto_id}`, `tags` and `campos_agrupacion` **replace the 
 
 Never send these fields back just because you read them. Include one only when the user wants it changed, and build the new list from a fresh `GET /proyectos` right before the write, so you do not overwrite someone else's change.
 
-`owner_id` must be the `usuario_id` of a member of the team. The Studio credential cannot list members, so ask the user for the id or reuse one from another project of the team; never guess it.
+`owner_id` must be the `usuario_id` of a member of the team. The Studio credential cannot list members (`GET /equipos/usuarios` accepts only a web session), so ask the user for the id or reuse one from another project of the team; never guess it.
 
-To set one grouping field across several projects, use `POST /proyectos/campos_agrupacion/asignar`. It touches only that field and writes nothing if any project is outside the team.
+To set one grouping field across several projects, use `POST /proyectos/campos_agrupacion/asignar`. It touches only that field, moves it to the end of each project's list with the spelling you sent, and writes nothing if any project is outside the team.
+
+Tags cannot contain commas; split such input into separate tags before sending.
 
 ## Before changing a task board
 
