@@ -1,6 +1,6 @@
 ---
 name: manage-puente-projects
-description: Organize the Puente workspace into projects and Kanban tasks with a Puente Studio credential. Use when a Puente Studio user needs to list, create or rename projects, group apps, tables, workflows or agents into a project, or manage a project's task board — create and edit tasks, or move them across backlog, pending, on_going and done. Studio credentials create, edit and organize but never delete; state that deletion happens in the web interface.
+description: Organize the Puente workspace into projects and Kanban tasks with a Puente Studio credential. Use when a Puente Studio user needs to list, create or rename projects, set a project's owner, tags or grouping fields, group apps, tables, workflows or agents into a project, or manage a project's task board — create and edit tasks, or move them across backlog, pending, on_going and done. Studio credentials create, edit and organize but never delete; state that deletion happens in the web interface.
 ---
 
 # Manage Puente Projects
@@ -35,6 +35,8 @@ Read [references/api.md](references/api.md) before any write, and before assigni
 - List projects with their component counts: call `GET /proyectos`.
 - Create a project: call `POST /proyectos` with `nombre`.
 - Rename a project or change its description: call `PUT /proyectos/{proyecto_id}`.
+- Set or remove a project's owner, or change its tags or grouping fields (`owner_id`, `tags`, `campos_agrupacion`): send them in `POST /proyectos` or `PUT /proyectos/{proyecto_id}`. See **Before changing owner, tags or grouping fields**.
+- Set one grouping field on several projects at once: call `POST /proyectos/campos_agrupacion/asignar`.
 - List a project's tasks: call `GET /proyectos/{proyecto_id}/tareas`.
 - Create a task: call `POST /proyectos/{proyecto_id}/tareas`.
 - Edit any field of a task: call `PUT /proyectos/{proyecto_id}/tareas/{tarea_id}`.
@@ -69,6 +71,18 @@ Every project, task and component you touch must belong to that team. Anything e
 2. Send `tipo: "workflow"` for an item from either `workflows` or `agents`. The legacy `agente` type with numeric ids is deprecated; never send it.
 3. Check whether the component already sits in another project. A component belongs to at most one project, so assigning it **moves** it silently. Warn the user before doing this in bulk.
 4. Send the assignment, then read the project back with `GET /proyectos` and confirm the counts changed.
+
+## Before changing owner, tags or grouping fields
+
+In `PUT /proyectos/{proyecto_id}`, `tags` and `campos_agrupacion` **replace the whole list**: omitting a field or sending `null` keeps it, `[]` clears it, and a list overwrites it. `owner_id` is different: omitting it keeps the owner, and an explicit `null` removes it.
+
+Never send these fields back just because you read them. Include one only when the user wants it changed, and build the new list from a fresh `GET /proyectos` right before the write, so you do not overwrite someone else's change.
+
+`owner_id` must be the `usuario_id` of a member of the team. The Studio credential cannot list members (`GET /equipos/usuarios` accepts only a web session), so ask the user for the id or reuse one from another project of the team; never guess it.
+
+To set one grouping field across several projects, use `POST /proyectos/campos_agrupacion/asignar`. It touches only that field, moves it to the end of each project's list with the spelling you sent, and writes nothing if any project is outside the team.
+
+Tags cannot contain commas; split such input into separate tags before sending.
 
 ## Before changing a task board
 

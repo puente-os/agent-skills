@@ -10,6 +10,7 @@ Every path below is relative to `BASE_URL`, with no `/studio` prefix. Authentica
 | List projects | GET | `/proyectos` |
 | Create project | POST | `/proyectos` |
 | Update project | PUT | `/proyectos/{proyecto_id}` |
+| Set one grouping field on many projects | POST | `/proyectos/campos_agrupacion/asignar` |
 | List tasks | GET | `/proyectos/{proyecto_id}/tareas` |
 | Create task | POST | `/proyectos/{proyecto_id}/tareas` |
 | Update task | PUT | `/proyectos/{proyecto_id}/tareas/{tarea_id}` |
@@ -90,6 +91,9 @@ GET /proyectos
     "descripcion": "Todos los componentes disponibles en el workspace",
     "created_at": null,
     "updated_at": null,
+    "owner_id": null,
+    "tags": [],
+    "campos_agrupacion": [],
     "componentes": { "apps": 111, "workflows": 87, "tablas": 42, "agents": 8 }
   },
   {
@@ -98,10 +102,15 @@ GET /proyectos
     "descripcion": "Todo lo del release",
     "created_at": "2026-07-14T17:07:29.920104+00:00",
     "updated_at": "2026-07-14T17:07:29.920104+00:00",
+    "owner_id": 41,                 // team member's usuario_id, or null
+    "tags": ["ventas", "q1"],
+    "campos_agrupacion": [ { "nombre": "Iniciativa", "valor": "Piloto" } ],
     "componentes": { "apps": 0, "workflows": 2, "tablas": 0, "agents": 0 }
   }
 ]
 ```
+
+Every project carries `owner_id`, `tags` and `campos_agrupacion`. The virtual `ALL` project always reports `null`, `[]` and `[]`. The responses of `POST /proyectos` and `PUT /proyectos/{proyecto_id}` carry the same three fields. See **Owner, tags and grouping fields** below for their rules.
 
 `componentes` here holds **counts**, not lists. `workflows` counts only workflows with `kind: "workflow"` and `agents` counts only workflows with `kind: "agent"`, so the two never overlap. The counts exclude orphans: a component deleted from its source table stops being counted even if the assignment row survives.
 
@@ -120,6 +129,19 @@ Content-Type: application/json
 
 `descripcion` is optional. Omit `equipo_id`: the Studio key supplies it, and any other value returns 403. Leading and trailing whitespace in `nombre` is trimmed.
 
+`owner_id`, `tags` and `campos_agrupacion` are optional too:
+
+```json
+{
+  "nombre": "Lanzamiento Q3",
+  "owner_id": 41,
+  "tags": ["ventas", "q1"],
+  "campos_agrupacion": [ { "nombre": "Iniciativa", "valor": "Piloto" } ]
+}
+```
+
+A project created without them starts with `owner_id: null`, `tags: []` and `campos_agrupacion: []`.
+
 Returns 201 with the created project. Save the `id`.
 
 ### Update
@@ -131,7 +153,72 @@ Content-Type: application/json
 { "nombre": "Nuevo nombre" }
 ```
 
-Partial: send only the fields to change. Sending neither `nombre` nor `descripcion` returns `400 Debes enviar al menos un campo para actualizar`.
+Partial: send only the fields to change. A body with no field to change returns `400 Debes enviar al menos un campo para actualizar`. A field sent as `null` does not count, except `owner_id`, whose explicit `null` is a change: `{"tags": null}` alone returns 400, while `{"owner_id": null}` alone returns 200 and removes the owner.
+
+The three newer fields do not follow the same rule:
+
+| Field | Omitted | `null` | `[]` | A value |
+|---|---|---|---|---|
+| `owner_id` | kept | **owner removed** | — | owner set to that `usuario_id` |
+| `tags` | kept | kept | all tags cleared | **replaces the whole list** |
+| `campos_agrupacion` | kept | kept | all fields cleared | **replaces the whole list** |
+
+**Never send back what you read unless you mean to change it.** `tags` and `campos_agrupacion` replace the full list, so a `PUT` that echoes a list read earlier silently undoes any change another person saved in between: the last write wins. To add one tag, read the project, append to its current list, and send the result right away. To change only the name or the description, leave the three fields out of the body.
+
+### Owner, tags and grouping fields
+
+**`owner_id`** is the `usuario_id` of a member of the project's team, or `null`. An id that is not a team member returns `422 El owner debe ser miembro del equipo.` The Studio credential cannot list team members: `GET /equipos/usuarios` accepts only a web session (JWT) and rejects the Studio key. Take the id from the user, or from the `owner_id` of another project in the same team; never guess one. If the owner later leaves the team, the project keeps the id; if the user account is deleted, `owner_id` becomes `null`.
+
+**`tags`** is a list of strings, normalized before saving:
+
+- each tag is trimmed, and empty tags are dropped;
+- each tag must be 1–50 characters after trimming;
+- a tag cannot contain a comma, or the request returns 422;
+- at most 20 tags, or the request returns 422;
+- repeats are removed ignoring case, keeping the first spelling;
+- order is preserved.
+
+`[" a ", "A", ""]` is saved as `["a"]`. Project tags are separate from task tags.
+
+**`campos_agrupacion`** is a list of `{ "nombre", "valor" }` objects, the fields the web interface groups projects by:
+
+- `nombre` is trimmed and must be 1–80 characters;
+- `valor` is trimmed and must be 1–255 characters;
+- at most 50 fields per project;
+- two fields whose names match ignoring case and accents return 422. `"Área"` and `"area"`, or `"Año"` and `"ano"`, count as the same name.
+
+The backend stores an internal `clave` with each field to compare names. **`clave` never appears in responses** and is never sent: send only `nombre` and `valor`.
+
+### Set one grouping field on many projects
+
+```http
+POST /proyectos/campos_agrupacion/asignar
+Content-Type: application/json
+
+{
+  "nombre": "Iniciativa",
+  "valores": { "12": "Piloto", "15": "Piloto", "18": "Expansión" }
+}
+```
+
+This is what "Crear agrupación" does in the web interface. For every project in `valores`, it sets the field `nombre` to that project's value and keeps the project's other fields. A field whose name already matches `nombre`, ignoring case and accents, is replaced. The field always moves to the end of each project's list and takes the spelling sent in this request: if a project had `"area"` and you assign `"Área"`, it ends up as `"Área"`. Projects not listed are not touched.
+
+- `nombre` follows the same rules as in `campos_agrupacion`.
+- `valores` maps a real project id, written as a JSON string key, to its value. It takes 1–500 entries. `"ALL"` or any non-numeric key returns 422.
+- Every project must belong to the key's team. If one does not, the call returns `404 Proyectos no encontrados en el equipo: <ids>` and **writes nothing**.
+- If any project would end up with more than 50 fields, the call returns `422 Proyectos con más de 50 campos: <ids>` and **writes nothing**.
+
+Response 200, only with the projects it changed:
+
+```json
+{
+  "12": [ { "nombre": "Iniciativa", "valor": "Piloto" } ],
+  "15": [ { "nombre": "Área", "valor": "Ventas" }, { "nombre": "Iniciativa", "valor": "Piloto" } ],
+  "18": [ { "nombre": "Iniciativa", "valor": "Expansión" } ]
+}
+```
+
+Prefer this endpoint over one `PUT` per project when the goal is one field across several projects: it touches only that field, so it cannot overwrite other fields or tags.
 
 ---
 
@@ -271,11 +358,15 @@ Moving a component between projects never changes whether it is an agent or a wo
 | `401` | `Not authenticated` | No `X-API-Key` header at all | Add the header |
 | `403` | `Studio API key cannot access the requested team` | An `equipo_id` other than the key's was sent | Omit the field entirely |
 | `404` | `El componente {tipo}/{id} no existe en tu equipo` | Wrong identifier, the component is another team's, or an agent was sent with a numeric id | Re-resolve it with `GET /proyectos/all_components`; send agents as `tipo: "workflow"` with their UUID |
+| `403` | permission error on `POST /proyectos/campos_agrupacion/asignar` | The credential cannot update projects in its team | Ask the user to run it from an account that can edit projects |
 | `404` | `Proyecto no encontrado.` | The project does not exist or belongs to another team | Verify with `GET /proyectos` |
+| `404` | `Proyectos no encontrados en el equipo: <ids>` | An id in `valores` is not a project of the key's team; nothing was written | Drop or fix those ids after checking `GET /proyectos` |
 | `404` | `Tarea no encontrada.` | The task does not exist in that project | Verify with `GET /proyectos/{id}/tareas` |
 | `400` | `Debes enviar al menos un campo para actualizar` | Empty PUT body | Include at least one field |
 | `400` | `Estado inválido` | State outside the enum | Use `backlog`, `pending`, `on_going` or `done` |
 | `400` | `Tipo de componente inválido` | `tipo` outside the enum | Use `app`, `workflow` or `tabla`; agents use `workflow` |
-| `422` | validation error | Wrong field type or shape | Read the message: it names the field |
+| `422` | `El owner debe ser miembro del equipo.` | `owner_id` is not a member of the project's team | Ask the user for a member's `usuario_id` |
+| `422` | `Proyectos con más de 50 campos: <ids>` | The assignment would leave those projects with more than 50 grouping fields; nothing was written | Clear unused fields with `PUT` first, or leave those projects out |
+| `422` | validation error | Wrong field type or shape, more than 20 tags, a tag with a comma, a tag or grouping field outside its length limit, two grouping fields with the same name, or a non-numeric key in `valores` | Read the message: it names the field |
 
 A 401 on a DELETE and a 401 from a bad key look alike at the status level. Tell them apart by the method: if you sent a DELETE, the credential is working fine and the operation is simply not available to it.
