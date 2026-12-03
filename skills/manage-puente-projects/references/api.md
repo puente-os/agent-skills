@@ -153,7 +153,7 @@ Content-Type: application/json
 { "nombre": "Nuevo nombre" }
 ```
 
-Partial: send only the fields to change. A body with none of `nombre`, `descripcion`, `owner_id`, `tags` or `campos_agrupacion` returns `400 Debes enviar al menos un campo para actualizar`. A body with only `"owner_id": null` is valid: it removes the owner.
+Partial: send only the fields to change. A body with no field to change returns `400 Debes enviar al menos un campo para actualizar`. A field sent as `null` does not count, except `owner_id`, whose explicit `null` is a change: `{"tags": null}` alone returns 400, while `{"owner_id": null}` alone returns 200 and removes the owner.
 
 The three newer fields do not follow the same rule:
 
@@ -167,12 +167,13 @@ The three newer fields do not follow the same rule:
 
 ### Owner, tags and grouping fields
 
-**`owner_id`** is the `usuario_id` of a member of the project's team, or `null`. An id that is not a team member returns `422 El owner debe ser miembro del equipo.` The Studio credential cannot list team members: `GET /equipos/usuarios` rejects it. Take the id from the user, or from the `owner_id` of another project in the same team; never guess one. If the owner later leaves the team, the project keeps the id; if the user account is deleted, `owner_id` becomes `null`.
+**`owner_id`** is the `usuario_id` of a member of the project's team, or `null`. An id that is not a team member returns `422 El owner debe ser miembro del equipo.` The Studio credential cannot list team members: `GET /equipos/usuarios` accepts only a web session (JWT) and rejects the Studio key. Take the id from the user, or from the `owner_id` of another project in the same team; never guess one. If the owner later leaves the team, the project keeps the id; if the user account is deleted, `owner_id` becomes `null`.
 
 **`tags`** is a list of strings, normalized before saving:
 
 - each tag is trimmed, and empty tags are dropped;
 - each tag must be 1–50 characters after trimming;
+- a tag cannot contain a comma, or the request returns 422;
 - at most 20 tags, or the request returns 422;
 - repeats are removed ignoring case, keeping the first spelling;
 - order is preserved.
@@ -200,7 +201,7 @@ Content-Type: application/json
 }
 ```
 
-This is what "Crear agrupación" does in the web interface. For every project in `valores`, it sets the field `nombre` to that project's value and keeps the project's other fields. A field whose name already matches `nombre`, ignoring case and accents, is replaced. Projects not listed are not touched.
+This is what "Crear agrupación" does in the web interface. For every project in `valores`, it sets the field `nombre` to that project's value and keeps the project's other fields. A field whose name already matches `nombre`, ignoring case and accents, is replaced. The field always moves to the end of each project's list and takes the spelling sent in this request: if a project had `"area"` and you assign `"Área"`, it ends up as `"Área"`. Projects not listed are not touched.
 
 - `nombre` follows the same rules as in `campos_agrupacion`.
 - `valores` maps a real project id, written as a JSON string key, to its value. It takes 1–500 entries. `"ALL"` or any non-numeric key returns 422.
@@ -366,6 +367,6 @@ Moving a component between projects never changes whether it is an agent or a wo
 | `400` | `Tipo de componente inválido` | `tipo` outside the enum | Use `app`, `workflow` or `tabla`; agents use `workflow` |
 | `422` | `El owner debe ser miembro del equipo.` | `owner_id` is not a member of the project's team | Ask the user for a member's `usuario_id` |
 | `422` | `Proyectos con más de 50 campos: <ids>` | The assignment would leave those projects with more than 50 grouping fields; nothing was written | Clear unused fields with `PUT` first, or leave those projects out |
-| `422` | validation error | Wrong field type or shape, more than 20 tags, a tag or grouping field outside its length limit, two grouping fields with the same name, or a non-numeric key in `valores` | Read the message: it names the field |
+| `422` | validation error | Wrong field type or shape, more than 20 tags, a tag with a comma, a tag or grouping field outside its length limit, two grouping fields with the same name, or a non-numeric key in `valores` | Read the message: it names the field |
 
 A 401 on a DELETE and a 401 from a bad key look alike at the status level. Tell them apart by the method: if you sent a DELETE, the credential is working fine and the operation is simply not available to it.
