@@ -35,8 +35,9 @@ Send `X-API-Key: <STUDIO_KEY>` on every request. The credential supplies the com
 | Integration catalog | `GET /workflows/integrations` | Use to discover valid `node_id` values and their public input schemas. |
 | Function catalog | `GET /workflows/functions` | Read-only list of field functions; see [expressions.md](expressions.md). |
 | Preview a field value | `POST /workflows/expressions/evaluate` | Read-only formula preview with sample `variables`; it never runs or saves a workflow. |
-| List definitions | `GET /workflows/` | Latest version per group by default. Includes agents; read `kind`. |
-| List version history | `GET /workflows/?all_versions=true` | Used to inspect a version or group locally. |
+| List definitions | `GET /workflows/?all_versions=false` | Latest version per group. Includes agents; read `kind`. Never send `all_versions=true`; see List. |
+| Read one definition | `GET /workflows/{id}` | Version `id`, or `scenario_group_id` for the latest version. Returns the complete definition. |
+| List a group's versions | `GET /workflows/groups/{scenario_group_id}/versions` | Metadata only, newest first; page with `before_version`. |
 | Create definition | `POST /workflows/` | Omit `scenario_group_id`; acknowledge automatic service effects. |
 | Create updated version | `POST /workflows/` | Include `scenario_group_id`, the complete definition, and acknowledged side effects. |
 | Change saved status | `PUT /workflows/{scenario_id}/status` | Use the latest version ID; activation requires explicit confirmation. |
@@ -127,7 +128,7 @@ nodes, edges, status, equipo_id, webhook_url, sync_webhook_id,
 created_by_user_id, created_at, updated_at, validation_warnings
 ```
 
-`kind` is `"workflow"` or `"agent"` in every scenario response, including `GET /workflows/` and `POST /workflows/`.
+`kind` is `"workflow"` or `"agent"` in every scenario response, including `GET /workflows/`, `GET /workflows/{id}`, and `POST /workflows/`.
 
 `POST /workflows/` and `PUT /workflows/{scenario_id}/status` also return `schedule`:
 
@@ -176,7 +177,7 @@ The path takes the stable `scenario_group_id`, not a version `id`. The body acce
 - `422` with `{"detail": "Necesita un paso de agente"}`: changing to `agent` requires the latest version to contain at least one node whose `node_type` is `AGENT` or `AGENT_ADVANCED`. Add that step with a new version first, or keep the workflow kind.
 - `404`: the group does not exist or belongs to another team.
 
-Changing the kind does not alter the graph, the status, the version, the schedule, or the webhook. It creates no new version and needs no side-effect confirmation, but confirm the target kind with the user before sending it, because it moves the component between the Agents and Workflows sections. Read the group back and verify `kind`.
+Changing the kind does not alter the graph, the status, the version, the schedule, or the webhook. It creates no new version and needs no side-effect confirmation, but confirm the target kind with the user before sending it, because it moves the component between the Agents and Workflows sections. Read the group back with `GET /workflows/{scenario_group_id}` and verify `kind`.
 
 ## Definition-management flows
 
@@ -187,15 +188,70 @@ GET /workflows/?all_versions=false
 X-API-Key: ...
 ```
 
-Use `all_versions=true` only when version history or local item filtering is needed.
+Returns the latest version of each workflow and agent of the credential's team. Use it to find a workflow and its `scenario_group_id`.
+
+Never send `all_versions=true`. It returns every version of every team workflow with complete definitions; for large teams the response exceeds the server limit and fails with `500`. To inspect or compare versions, use the two reads below.
 
 ### Inspect a saved version or group
 
-Request all versions, then:
+```http
+GET /workflows/{id}
+X-API-Key: ...
+```
 
-1. Match `id` for a specific saved version.
-2. Otherwise match `scenario_group_id`.
-3. For a group match, choose `is_latest=true` unless all versions were requested.
+`{id}` is either a saved version `id` or a stable `scenario_group_id`. A version `id` returns that version; a `scenario_group_id` returns the group's latest version (`is_latest=true`). The response contains the complete definition, including `nodes` and `edges`, with the fields listed in Response identity.
+
+The Studio credential reads only workflows of its own team. A missing workflow, one from another team or company, or an `equipo_id` different from the credential's team returns `404` with `{"detail": "Workflow no encontrado"}`.
+
+Use this read to inspect the current definition before a new version and to read a definition back after a write: use the `id` returned by the write, or the `scenario_group_id` for the latest version.
+
+### List a group's versions
+
+```http
+GET /workflows/groups/{scenario_group_id}/versions?limit=50
+X-API-Key: ...
+```
+
+Returns the group's versions from newest to oldest without their definitions. It requires `resource:workflow:read`.
+
+| Query parameter | Use |
+|---|---|
+| `limit` | 1 to 100; defaults to 50. |
+| `before_version` | Optional, 1 or greater. Omit it for the first page; for the next page, send the previous page's `next_before_version`. |
+
+```json
+{
+  "items": [
+    {
+      "id": "<version-uuid>",
+      "scenario_group_id": "<group-uuid>",
+      "version": 7,
+      "is_latest": true,
+      "status": "active",
+      "nombre": "Example workflow",
+      "descripcion": "Optional description",
+      "kind": "workflow",
+      "created_by_user_id": 123,
+      "created_at": "<timestamp>",
+      "updated_at": "<timestamp>"
+    }
+  ],
+  "next_before_version": 6,
+  "total": 7
+}
+```
+
+- `next_before_version` is `null` on the last page.
+- `total` is the group's number of versions.
+- Items never include `nodes`, `edges`, or `sync_webhook_id`.
+
+To view or choose a version, page through this list, then read only the chosen version with `GET /workflows/{id}`. To compare two versions, read only those two. Never walk the list requesting every version's definition.
+
+Errors:
+
+- `404` with `{"detail": "Workflow no encontrado"}`: the group does not exist, belongs to another team or company, the ID is malformed, or the path received a version `id` instead of a `scenario_group_id`.
+- `403` with `detail` as an object `{code, message}`: the member lacks `resource:workflow:read`.
+- `409`: the group has versions in two teams. Report it; do not retry.
 
 ### Create
 
@@ -217,14 +273,14 @@ Explain these effects and obtain explicit user confirmation before sending the r
 
 There is no partial definition update.
 
-1. Inspect the latest complete saved definition.
+1. Read the latest complete saved definition with `GET /workflows/{scenario_group_id}`.
 2. Copy `nombre`, `descripcion`, `nodes`, `edges`, and `status` into a new payload.
 3. Set `scenario_group_id` to the existing stable group ID.
 4. Apply the requested edits.
 5. Explain that the new version inherits `kind` and `sync_webhook_id` from the prior version, preserving the fixed Puente webhook endpoint, and that saving it as active with a `trigger.schedule` node creates or updates the workflow's schedule.
 6. Obtain explicit user confirmation of the automatic service effects.
 7. POST the complete payload once.
-8. Verify that `version` increased, `is_latest` is true, and `kind` is unchanged.
+8. Read the new version back with `GET /workflows/{id}` using the returned `id`, and verify that `version` increased, `is_latest` is true, and `kind` is unchanged.
 
 A new version never changes `kind`, even when the payload sends another value. Use the kind endpoint to change it.
 
@@ -277,7 +333,7 @@ than the webhook endpoint.
 
 ### Change saved status
 
-Use the saved version `id` of the latest version (`is_latest=true`). Any other version returns `409`; read the group again and use its latest `id`. Activating one version causes other active versions in the same group to become inactive.
+Use the saved version `id` of the latest version (`is_latest=true`). Any other version returns `409`; read the group again with `GET /workflows/{scenario_group_id}` and use the returned `id`. Activating one version causes other active versions in the same group to become inactive.
 
 Activation does not run the workflow immediately. It does make the workflow eligible for execution through existing external triggers or webhooks, and it creates or updates the schedule of a `trigger.schedule` workflow. Require separate explicit user confirmation before saving `active`, including when `active` appears in a create/version payload.
 
@@ -349,9 +405,10 @@ For selection, version constraints, submission, status, and uncertain-response r
 ## Errors and safety
 
 - `401`: the Studio credential is missing, invalid, revoked, or not accepted.
-- `403`: the operation attempts a resource outside the credential's team.
-- `404`: the requested saved definition cannot be found through the available list data, or the requested workflow, workflow group, or execution does not exist or belongs to another team.
-- `409`: `PUT /workflows/{scenario_id}/status` received a version that is not the latest. Deleting the current version of an active workflow with several versions also returns `409`; it must be deactivated first.
+- `403`: the operation attempts a resource outside the credential's team, or the member lacks the required permission. `GET /workflows/groups/{scenario_group_id}/versions` returns `detail` as an object `{code, message}`.
+- `404`: the requested workflow, version, workflow group, or execution does not exist or belongs to another team or company. `GET /workflows/{id}` and `GET /workflows/groups/{scenario_group_id}/versions` return `{"detail": "Workflow no encontrado"}`, also for an `equipo_id` other than the credential's team, a malformed ID, or a version `id` sent as a group.
+- `409`: `PUT /workflows/{scenario_id}/status` received a version that is not the latest. Deleting the current version of an active workflow with several versions also returns `409`; it must be deactivated first. `GET /workflows/groups/{scenario_group_id}/versions` returns `409` when the group has versions in two teams.
+- `500` on `GET /workflows/?all_versions=true`: the complete history of a large team exceeds the response limit. Do not retry it; use the reads in Inspect a saved version or group and List a group's versions.
 - `422`: the payload shape is invalid, a schedule validation code applies (see Schedule triggers), a field formula is invalid (see Field formula validation), or `PUT /workflows/groups/{scenario_group_id}/kind` asked for `agent` on a workflow without an `AGENT` or `AGENT_ADVANCED` node (`Necesita un paso de agente`).
 
 Never print the Studio credential or persist it outside the current project's ignored `.env`. Do not automatically retry create, version, status, kind, or execution-retry mutations after a network interruption. For an uncertain retry response, follow the linked-execution recovery procedure in [retry.md](retry.md).
