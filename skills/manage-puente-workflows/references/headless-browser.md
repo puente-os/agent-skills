@@ -40,13 +40,22 @@ are not installed.
   output to stderr with `print(..., file=sys.stderr)`. The node result is the
   parsed stdout.
 - **Open the browser with a context manager:** `with sync_playwright() as p:`
-  or `async with async_playwright() as p:`.
+  or `async with async_playwright() as p:`. `async_playwright` and `requests`
+  are valid only in this node; `core.antibot_browser` requires the synchronous
+  API and rejects `requests`.
 - **Files use one shape:** `{"base64", "filename", "mime_type",
   "size_bytes"}`. «Crear PDF desde archivos» and Gmail attachments accept it.
 - **Process lists inside one script.** Do not put this node inside an
   iterator: each run opens a new browser.
-- **No anti-bot evasion.** Sites behind Cloudflare or similar protections can
-  reject the browser. Say so instead of trying to work around it.
+- **No anti-bot evasion in this node.** Sites behind Cloudflare or similar
+  protections can reject the browser. Do not try to work around them in the
+  script. When the site responds 403 or 429, shows the Cloudflare check
+  («Just a moment…»), «Access denied» or a captcha, or loads without the data
+  a normal browser shows, and `core.antibot_browser` appears in
+  `GET /workflows/integrations`, propose switching the step to that node with
+  the same script; it costs 5 credits per run. Read
+  [antibot-browser.md](antibot-browser.md). When the catalog does not list it,
+  tell the user that no available node gets past the protection.
 - **No secrets in the code.** Do not write passwords, tokens or API keys into
   the script and never print them: the script is stored with the workflow.
 - **The sandbox uses UTC.** Pass `timezone_id` to the browser context when the

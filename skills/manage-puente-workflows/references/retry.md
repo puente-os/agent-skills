@@ -77,6 +77,22 @@ definition version, changed node code, or corrected input does not replace
 that snapshot. If the user expects a later definition fix to run, explain this
 limit and use [continuation.md](continuation.md) for an authorized continuation on a newer saved version.
 
+## Antibot browser steps
+
+Each retry that runs a `core.antibot_browser` step opens a new remote browser
+and charges 5 more credits for that step, in addition to the workflow run. A
+full restart charges every antibot step again; a partial retry charges each
+antibot step from the failed step onward. Include this cost when you
+explain the steps that will run.
+
+`SitioBloqueadoDespuesDeActuar`, `CloudflareNoPasoDespuesDeActuar` and
+`RemoteBrowserClosed` are not safe to retry: the script may already have
+clicked, typed, or submitted a form on the site. Check the screenshot and what
+the script did before asking for authorization. The node's own retries with a
+new session (`reintentos_si_bloqueado`) happen inside one run before the
+script acts; they are not execution retries. Read the retry-safe column in
+[errors.md](errors.md#antibot-browser) for the other antibot errors.
+
 ## Authorize and submit one retry
 
 Before sending a POST, identify the source execution, saved version, chosen

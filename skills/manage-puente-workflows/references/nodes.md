@@ -6,7 +6,7 @@
 - Discover node types
 - Catalog response
 - Saved node shape
-- Python script nodes
+- Code nodes
 - Inputs and references
 - Updating table rows
 - Edges
@@ -123,7 +123,7 @@ Create a new saved node from public catalog data with:
 | `label` | Stable name used to identify this node inside the workflow. |
 | `node_id` | Exact identifier returned by `integrations`. |
 | `inputs` | Object constructed only from the selected node's current `input_schema`. |
-| `script_code` | Optional top-level persisted node field documented by `GET /openapi.json`; it is not an `inputs` key. Use it for the script of a catalog node whose `node_type` is `CODE`, such as `core.python_code` or `core.headless_browser`. |
+| `script_code` | Optional top-level persisted node field documented by `GET /openapi.json`; it is not an `inputs` key. Use it for the script of a catalog node whose `node_type` is `CODE`, such as `core.python_code`, `core.headless_browser` or `core.antibot_browser`. |
 | `on_error` | Use `stop` by default. Use `continue` only when the user explicitly wants later nodes to proceed after failure. |
 | `position` | Optional visual-editor coordinates. |
 | `index_position` | Optional canvas index used with the label to identify the node in references and edges. |
@@ -133,8 +133,10 @@ For an existing workflow version, preserve the complete saved node objects retur
 ## Code nodes
 
 Code nodes are the catalog entries whose `node_type` is `CODE`:
-`core.python_code` runs plain Python and `core.headless_browser` runs Python
-with Playwright and Chromium. Confirm the node in the live catalog and the
+`core.python_code` runs plain Python, `core.headless_browser` runs Python
+with Playwright and Chromium, and `core.antibot_browser`, when the live catalog
+lists it, runs the same synchronous Playwright script on a remote browser for
+sites that block the headless one. Confirm the node in the live catalog and the
 top-level `script_code` field in `GET /openapi.json` before saving. The
 catalog's `input_schema` controls only `inputs`; it can be empty while the node
 still accepts `script_code`. When the catalog returns a `code_template`, use it
@@ -166,6 +168,8 @@ python3 <skill-directory>/scripts/check_code_node.py script.py --node-id core.py
 ```
 
 For `core.headless_browser`, follow [headless-browser.md](headless-browser.md).
+For `core.antibot_browser`, follow [antibot-browser.md](antibot-browser.md) and
+run the checker with `--node-id core.antibot_browser`.
 
 ## Inputs and references
 
@@ -284,7 +288,7 @@ Do not use edges to invent branching, looping, or execution behavior that is not
 3. When OpenAPI publishes `x-puente-integration-actions[node_id]`, cross-check
    the same ID and read its runtime input/output schemas and action metadata.
 4. Build `inputs` only from the exact action contract. Preview any field
-   formula through `POST /workflows/expressions/evaluate`. For a Python script,
+   formula through `POST /workflows/expressions/evaluate`. For a code node,
    separately validate the top-level `script_code` field in `GET /openapi.json`.
 5. Ask for every missing required operational value.
 6. Default `on_error` to `stop`.

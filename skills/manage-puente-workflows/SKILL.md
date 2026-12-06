@@ -1,6 +1,6 @@
 ---
 name: manage-puente-workflows
-description: Manage Puente workflows and agents with a Puente Studio credential. Use to inspect or version definitions, change saved status or kind, configure connection-backed integrations, write Python or headless browser code nodes and field formulas, diagnose workflow errors from execution history, or retry one failed execution or a batch from the failed step or from the start, or continue saved executions on a newer version when the configured API supports it. Disclose automatic webhook and scheduling effects, require explicit activation confirmation, and obtain authorization for the selected retry strategy and possible duplicate effects.
+description: Manage Puente workflows and agents with a Puente Studio credential. Use to inspect or version definitions, change saved status or kind, configure connection-backed integrations, write Python, headless browser, or antibot browser code nodes and field formulas, diagnose workflow errors from execution history, or retry one failed execution or a batch from the failed step or from the start, or continue saved executions on a newer version when the configured API supports it. Disclose automatic webhook and scheduling effects, require explicit activation confirmation, and obtain authorization for the selected retry strategy and possible duplicate effects.
 ---
 
 # Manage Puente Workflows
@@ -65,7 +65,7 @@ For any connection-backed integration, first read [references/integrations.md](r
 - Select, review, submit, or track a retry batch: read [references/batch-retry.md](references/batch-retry.md); use the Studio key for every batch endpoint.
 - Discover valid node types: call `GET /workflows/integrations`.
 - Write or fix a field formula (`now`, `today`, `format_date`, `uuid`): read [references/expressions.md](references/expressions.md), preview it with `POST /workflows/expressions/evaluate`, and list functions with `GET /workflows/functions`.
-- Build a Python or headless browser step: read [references/nodes.md](references/nodes.md), and [references/headless-browser.md](references/headless-browser.md) for a browser.
+- Build a Python, headless browser, or antibot browser step: read [references/nodes.md](references/nodes.md), [references/headless-browser.md](references/headless-browser.md) for a browser, and [references/antibot-browser.md](references/antibot-browser.md) when `core.antibot_browser` is in the live catalog and the site blocks the headless browser.
 - List or select integration connections: use [references/integrations.md](references/integrations.md), then the selected provider reference.
 - Connect Gmail or build a Gmail mail action or New Email trigger: read [references/integrations.md](references/integrations.md), then [references/gmail.md](references/gmail.md).
 - Connect Google Sheets, list workbook tabs with `google_sheets.list_worksheets`, or build a Sheets node: read [references/integrations.md](references/integrations.md), then [references/google-sheets.md](references/google-sheets.md).
@@ -193,8 +193,11 @@ describe every persisted `WorkflowNode` field. In the public OpenAPI contract,
 `script_code` is a top-level field on `WorkflowNode`, so an empty
 `input_schema` for a code node does **not** mean that it cannot receive a
 script. Every catalog node whose `node_type` is `CODE` accepts `script_code`:
-`core.python_code` for plain Python and `core.headless_browser` for Python with
-Playwright and Chromium.
+`core.python_code` for plain Python, `core.headless_browser` for Python with
+Playwright and Chromium, and `core.antibot_browser` for the same synchronous
+Playwright script on a remote browser for sites that block the headless one.
+The antibot node costs 5 credits per run and appears only when the live catalog
+lists it.
 
 For a requested code step, validate the node through the live catalog,
 validate `script_code` through `GET /openapi.json`, and save the code as the
@@ -205,8 +208,11 @@ code, and print only the final JSON to stdout. Read
 
 When the user needs to open web pages, fill forms, or capture a page, read
 [references/headless-browser.md](references/headless-browser.md) before
-writing the script. Run its pre-save check, save the workflow inactive, and
-ask the user to test the node with **Ejecutar** before proposing activation.
+writing the script. When the site blocks that browser and the catalog lists
+`core.antibot_browser`, read
+[references/antibot-browser.md](references/antibot-browser.md) instead. Run the
+guide's pre-save check, save the workflow inactive, and ask the user to test
+the node with **Ejecutar** before proposing activation.
 
 ## Report results
 
