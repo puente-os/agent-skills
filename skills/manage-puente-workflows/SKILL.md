@@ -55,8 +55,10 @@ For any connection-backed integration, first read [references/integrations.md](r
 
 ## Choose an operation
 
-- List saved workflows and agents: call `GET /workflows/`. Both come back together; filter by `kind` when the user asks for only one of them.
-- Inspect a version or stable group: call `GET /workflows/?all_versions=true` and filter the returned definitions by `id` or `scenario_group_id`.
+- List saved workflows and agents: call `GET /workflows/?all_versions=false`, which returns the latest version of each group. Both come back together; filter by `kind` when the user asks for only one of them.
+- Inspect a saved version or stable group: call `GET /workflows/{id}` with the version `id`, or with the `scenario_group_id` to read the latest version. It returns the complete definition.
+- View or choose between versions: call `GET /workflows/groups/{scenario_group_id}/versions` and page with `before_version`. It returns version metadata without `nodes` or `edges`. Then read only the chosen version with `GET /workflows/{id}`; never walk every version requesting each definition.
+- Never call `GET /workflows/?all_versions=true`. It returns every version of every team workflow with complete definitions, and for large teams the response is too large and fails with `500`.
 - List a workflow's recent executions: call `GET /workflows/{scenario_id}/executions` with any version `id` of that workflow.
 - Read one execution's status, steps, errors, and logs: call `GET /workflows/executions/{execution_id}`.
 - Check retry eligibility or retry a failed execution: read [references/retry.md](references/retry.md); use `GET` or `POST /workflows/executions/{execution_id}/retry` with the Studio key.
@@ -84,7 +86,7 @@ For any connection-backed integration, first read [references/integrations.md](r
 
 ## Before changing a definition
 
-1. Inspect the current saved definition through `GET /workflows/?all_versions=true`.
+1. Inspect the current saved definition through `GET /workflows/{scenario_group_id}`, which returns the latest version, or `GET /workflows/{id}` for a specific version.
 2. Validate every `node_id` through `GET /workflows/integrations`; never invent node types. When the request involves node-level code, inspect `GET /openapi.json` too: `script_code` is a persisted `WorkflowNode` field, not an integration `inputs` field.
 3. Preserve the complete `nodes` and `edges` arrays when creating a new version.
 4. Default new definitions and versions to `draft` unless the user explicitly requests another saved status.
@@ -94,7 +96,7 @@ For any connection-backed integration, first read [references/integrations.md](r
 8. Show the intended HTTP method, path, and JSON body without sending it when the requested change is ambiguous or needs confirmation.
 9. When inputs contain formulas, preview each one with `POST /workflows/expressions/evaluate` and fix every error first.
 10. Send the mutation once. If the response is interrupted, read the saved state instead of retrying automatically.
-11. Read the saved definition back and verify identifiers, version, team, and status. Report expression items in `validation_warnings`; a draft saves with formula errors there, and they block activation.
+11. Read the saved definition back with `GET /workflows/{id}` using the `id` returned by the write, or the `scenario_group_id` for the latest version, and verify identifiers, version, team, and status. Report expression items in `validation_warnings`; a draft saves with formula errors there, and they block activation.
 
 This is the concrete behavior previously described as “guard writes”: inspect, preview when needed, write once, and verify. It is an agent safety procedure, not an API feature.
 
