@@ -13,6 +13,7 @@ the user's run.
 | Execution time | `ExecutionTimeout`, `PythonExecutionTimeout`, `ExecutionDeadlineExceeded`, `RunDeadlineExceeded` |
 | Workflow code | Custom Python exceptions, including `RuntimeError`; `ScriptSyntaxError`, `ScriptExitError` |
 | Browser resources | `OutOfMemory`, `BrowserCrashed` |
+| Antibot browser | `InvalidNodeInput`, `CreditLimitExceeded`, `CreditCheckFailed`, `RemoteBrowserBusy`, `RemoteBrowserPlanLimit`, `RemoteBrowserAccountLimit`, `RemoteBrowserUnavailable`, `RemoteBrowserClosed`, `SitioBloqueadoAntesDeActuar`, `SitioBloqueadoDespuesDeActuar`, `CloudflareNoPasoAntesDeActuar`, `CloudflareNoPasoDespuesDeActuar`, `CaptchaNoResuelto`, `PeticionFueraDelNavegador`, `NavegadorNoSoportado` |
 | Unknown outcome | `OutcomeUnknown`, `NodeExecutionInterrupted`, `execution_outcome_unknown` |
 | Configuration | `NodeNotFound`, `NoCodeAvailable`, `ExpressionError` |
 | Integrations | `IntegrationRuntimeUnavailable`, `IntegrationActionFailed`, `invalid_range` |
@@ -59,7 +60,7 @@ explicit error message for a numeric limit; a merged change may not be deployed.
 ### `ExecutionTimeout` / `PythonExecutionTimeout`
 
 - **Meaning:** Code did not finish within its execution time limit.
-- **Where it appears:** A saved step error. `ExecutionTimeout` is used by the legacy executor and by the headless browser node in every engine; the new graph executor uses `PythonExecutionTimeout` for Python nodes.
+- **Where it appears:** A saved step error. `ExecutionTimeout` is used by the legacy executor and by the headless and antibot browser nodes in every engine; the new graph executor uses `PythonExecutionTimeout` for Python nodes.
 - **Causes:** Large batches, unbounded loops, slow external calls, or a platform execution limit.
 - **Fix:** Use smaller batches, bounded loops, and timeouts for external requests. Use the limit reported for that execution; do not apply a legacy timeout to every engine.
 - **Retry:** After checking what the timed-out code already changed. A timeout does not prove that external writes failed.
@@ -217,8 +218,50 @@ contract does not prove a visible UI fix. Failure notification code still reads
 ### `ScriptSyntaxError` / `ScriptExitError`
 
 - **Meaning:** The script does not compile (no sandbox was created), or it ended with a non-zero exit code without a Python exception. The message includes the last stderr line.
-- **Fix:** Correct the script. Run the pre-save checker described in [headless-browser.md](headless-browser.md).
+- **Fix:** Correct the script. Run the pre-save checker described in [headless-browser.md](headless-browser.md), or in [antibot-browser.md](antibot-browser.md) for `core.antibot_browser`.
 - **Retry:** A syntax error is safe to retry after the fix. For an exit code, check what the script already did.
+
+## Antibot browser
+
+These errors come from `core.antibot_browser`; see
+[antibot-browser.md](antibot-browser.md). Each one carries a `hint` with the
+next step to try. Show the `hint` to the user instead of inventing another
+fix. **Retry safe** means the script did not act on the site before the
+failure, so running again repeats no action. It does not mean that an
+unchanged run will succeed: correct the input or the condition first.
+
+The first seven errors in the table happen before the browser opens: the
+script did not run and no node credit was charged. The other errors happen
+after the browser opened, and that run is charged 5 credits.
+
+| Name | Meaning | Retry safe |
+| --- | --- | --- |
+| `InvalidNodeInput` | `pais_ip` or `reintentos_si_bloqueado` has a value outside its options. | Yes, after correcting the field |
+| `CreditLimitExceeded` | The team's plan does not include the node, or no credits remain. | Yes, after adding credits or changing plan |
+| `CreditCheckFailed` | Puente could not check the credits. | Yes |
+| `RemoteBrowserBusy` | Every antibot browser is busy. | Yes, in a few minutes |
+| `RemoteBrowserPlanLimit` | The selected IP country is unavailable right now. | Yes, with `pais_ip` set to `Automático` |
+| `RemoteBrowserAccountLimit` | The antibot browser service reached its usage limit. | Yes, after Puente support resolves it |
+| `RemoteBrowserUnavailable` | The remote browser is unavailable. | Yes, in a few minutes |
+| `RemoteBrowserClosed` | The remote browser closed while the script ran. It may have acted. | No |
+| `SitioBloqueadoAntesDeActuar` | The site blocked the browser before the script acted, after every configured session. | Yes |
+| `SitioBloqueadoDespuesDeActuar` | The site blocked the browser after the script acted. The node did not retry. | No |
+| `CloudflareNoPasoAntesDeActuar` | The Cloudflare check did not clear before the script acted, after every configured session. | Yes |
+| `CloudflareNoPasoDespuesDeActuar` | The Cloudflare check did not clear after the script acted. The node did not retry. | No |
+| `CaptchaNoResuelto` | `navegador.esperar_captcha(page)` timed out. Image and text captchas are not solved by this node. | No |
+| `PeticionFueraDelNavegador` | The script used `page.request`, which leaves from the sandbox IP. | No: earlier clicks may have acted |
+| `NavegadorNoSoportado` | The script opened Firefox or WebKit; this node uses only Chromium. | Yes, after using `p.chromium` |
+
+For a block, suggest the site's country in `pais_ip`, `reintentos_si_bloqueado`
+set to `"2"`, a few seconds between pages, and reads before clicks and forms.
+For an error that is not retry safe, the user must check the screenshot and
+what the script already did before running it again. See
+[retry.md](retry.md) for execution retries.
+
+A Playwright `TimeoutError` keeps its name and comes from the user's script.
+In this node it carries a `hint`: the site may have loaded the page without
+the expected data because it distrusted the browser. Check the screenshot and
+choose the site's country in `pais_ip`.
 
 ## Internal coordination
 
