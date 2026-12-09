@@ -262,7 +262,8 @@ accept an optional `attachments` array, default `[]`. Each item requires `name`
 Replace example URLs with real file URLs supplied by the user or earlier nodes.
 The `attachments` field supports workflow references, including a reference to
 an entire array from a code node. Follow [nodes.md](nodes.md) for context keys.
-Use the same input format as Gmail, but keep Outlook's own size limits:
+Use the same input format as Gmail, except Gmail's `inline` and `content_id`
+fields, which Outlook does not accept. Keep Outlook's own size limits:
 
 - Each outbound file must be smaller than 3,000,000 bytes.
 - The encoded request, including body, attachment metadata, and base64 content,
