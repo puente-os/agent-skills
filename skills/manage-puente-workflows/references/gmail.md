@@ -153,7 +153,7 @@ Each attachment object accepts these fields:
 | `name` | yes | Filename, 1–255 characters. It must be a basename, not a path, and cannot contain control characters or be `.` or `..`. |
 | `attachment` | yes | Either a publicly reachable HTTPS URL, or an object with `base64` and `mime_type` plus optional `filename` and `size_bytes`. |
 | `inline` | no | Boolean; default `false`. When `true`, the image is embedded in the HTML body instead of listed as a file attachment. |
-| `content_id` | no | Content-ID used in `<img src="cid:...">`, 1–255 characters without whitespace, `<`, `>`, or `"`. Allowed only with `inline: true`; defaults to `name`. |
+| `content_id` | no | Content-ID used in `<img src="cid:...">`, 1–255 printable ASCII characters, excluding space, `<`, `>`, and `"`. Allowed only with `inline: true`; defaults to `name`. |
 
 The content must be PDF, ZIP, GIF, JPEG, PNG, WebP, DOCX, XLSX, PPTX, DOC, XLS, PPT, CSV, TXT, or JSON. Redirects are not followed. The detected content type must agree with any meaningful response content type and filename extension. The complete message, including all attachments, is limited to 50 MB after MIME encoding. Duplicate final filenames are rejected.
 
@@ -164,7 +164,7 @@ To show an image inside an HTML email, set `body_type` to `text/html`, add the i
 - Inline attachments require `body_type: "text/html"`.
 - Inline attachments must be images (`image/*`).
 - Content-IDs must be unique within the message.
-- If `name` contains spaces or other disallowed characters, set an explicit `content_id`.
+- If `name` contains spaces, accented letters, or other disallowed characters, set an explicit `content_id`.
 - Non-inline attachments in the same message remain regular file attachments.
 - `gmail.find_email` reports inline images with a Content-ID as skipped attachments, not as downloadable files.
 
