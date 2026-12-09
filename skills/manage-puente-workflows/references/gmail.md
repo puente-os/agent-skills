@@ -131,7 +131,7 @@ The mail actions permit standalone execution when their live metadata sets `manu
 - Input objects reject unknown fields. Use only properties published in the current action `input_schema`.
 - `message_id` is a non-empty string of at most 256 characters.
 
-The compose actions, `gmail.send_email` and `gmail.create_draft`, share these fields:
+The compose actions, `gmail.send_email` and `gmail.create_draft`, share these fields. `gmail.reply_email` uses the same `body`, `body_type`, and `attachments` rules:
 
 | Field | Required | Public contract |
 |---|---:|---|
@@ -142,18 +142,49 @@ The compose actions, `gmail.send_email` and `gmail.create_draft`, share these fi
 | `body` | yes | Non-empty string. |
 | `body_type` | no | `text/plain` or `text/html`; default `text/plain`. |
 | `reply_to` | no | Email-address string or `null`; default `null`, maximum 998 characters. |
-| `attachments` | no | Attachment-object array; default `[]`, maximum 10 items. |
+| `attachments` | no | Attachment-object array; default `[]`. |
 
 Recipient and reply-to strings are trimmed. Each must be non-empty, contain `@`, and contain no carriage return or line feed. The public contract does not claim full RFC mailbox parsing.
 
-Each attachment object contains exactly:
+Each attachment object accepts these fields:
 
 | Field | Required | Public contract |
 |---|---:|---|
 | `name` | yes | Filename, 1–255 characters. It must be a basename, not a path, and cannot contain control characters or be `.` or `..`. |
-| `attachment` | yes | Publicly reachable HTTPS URL, maximum 2,083 characters. |
+| `attachment` | yes | Either a publicly reachable HTTPS URL, or an object with `base64` and `mime_type` plus optional `filename` and `size_bytes`. |
+| `inline` | no | Boolean; default `false`. When `true`, the image is embedded in the HTML body instead of listed as a file attachment. |
+| `content_id` | no | Content-ID used in `<img src="cid:...">`, 1–255 characters without whitespace, `<`, `>`, or `"`. Allowed only with `inline: true`; defaults to `name`. |
 
-The fetched content must be PDF, ZIP, GIF, JPEG, PNG, or WebP. Redirects are not followed. The detected content type must agree with any meaningful response content type and filename extension. Each attachment and all attachments combined are limited to 20 MiB. Duplicate final filenames are rejected.
+The content must be PDF, ZIP, GIF, JPEG, PNG, WebP, DOCX, XLSX, PPTX, DOC, XLS, PPT, CSV, TXT, or JSON. Redirects are not followed. The detected content type must agree with any meaningful response content type and filename extension. The complete message, including all attachments, is limited to 50 MB after MIME encoding. Duplicate final filenames are rejected.
+
+### Inline images
+
+To show an image inside an HTML email, set `body_type` to `text/html`, add the image with `"inline": true`, and reference it from the body as `<img src="cid:ID">`, where `ID` is the `content_id`, or the `name` when `content_id` is omitted. The message is sent as `multipart/related`, so email clients render the image in place instead of at the bottom as an attachment.
+
+- Inline attachments require `body_type: "text/html"`.
+- Inline attachments must be images (`image/*`).
+- Content-IDs must be unique within the message.
+- If `name` contains spaces or other disallowed characters, set an explicit `content_id`.
+- Non-inline attachments in the same message remain regular file attachments.
+- `gmail.find_email` reports inline images with a Content-ID as skipped attachments, not as downloadable files.
+
+```json
+{
+  "body": "<p>Hola</p><img src=\"cid:banner.png\" alt=\"Banner\">",
+  "body_type": "text/html",
+  "attachments": [
+    {
+      "name": "banner.png",
+      "attachment": "https://files.example.com/banner.png",
+      "inline": true
+    },
+    {
+      "name": "catalogo.pdf",
+      "attachment": "https://files.example.com/catalogo.pdf"
+    }
+  ]
+}
+```
 
 These URLs are compose inputs only. Do not put credentials, raw private-storage URLs, or short-lived signed URLs in them.
 
