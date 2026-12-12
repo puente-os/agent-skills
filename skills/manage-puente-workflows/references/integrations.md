@@ -30,6 +30,7 @@ provider's reference for its endpoints, verification rules, and node contracts.
 | Google BigQuery | `google_bigquery.*` | `google-bigquery` | Account verification returns public status `active`; dataset/table permissions remain separate | [google-bigquery.md](google-bigquery.md) |
 | Facebook Lead Ads | `facebook_lead_ads.new_lead` | `facebook-lead-ads` | `active`, then selected Page and Forms are accessible | [facebook-lead-ads.md](facebook-lead-ads.md) |
 | Outlook | `outlook.*` | `outlook` | Inbox verification returns public status `active` | [outlook.md](outlook.md) |
+| Shopify | `shopify.admin.graphql` | `shopify` | Public status is `active`, then `{ shop { name } }` succeeds | [shopify.md](shopify.md) |
 
 Do not infer a connection provider or route from an action prefix. A provider
 must be documented here and in its provider reference before this skill uses
@@ -71,6 +72,11 @@ For Facebook Lead Ads, first select a permitted Meta app as described in
 [facebook-lead-ads.md](facebook-lead-ads.md), then discover accounts for that
 app. Use its provider-specific routes and subscription rules. The shared
 connection read, verify, and disconnect routes below do not apply to Facebook.
+
+For Shopify, the user creates and manages the connection in the Puente web
+editor. The Studio key only lists Shopify connections; read, verify,
+disconnect, and connect-link routes do not apply. Follow
+[shopify.md](shopify.md).
 
 Before creating an authorization link:
 

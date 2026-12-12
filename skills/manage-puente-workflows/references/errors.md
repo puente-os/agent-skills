@@ -16,7 +16,7 @@ the user's run.
 | Antibot browser | `InvalidNodeInput`, `CreditLimitExceeded`, `CreditCheckFailed`, `RemoteBrowserBusy`, `RemoteBrowserPlanLimit`, `RemoteBrowserAccountLimit`, `RemoteBrowserUnavailable`, `RemoteBrowserClosed`, `SitioBloqueadoAntesDeActuar`, `SitioBloqueadoDespuesDeActuar`, `CloudflareNoPasoAntesDeActuar`, `CloudflareNoPasoDespuesDeActuar`, `CaptchaNoResuelto`, `PeticionFueraDelNavegador`, `NavegadorNoSoportado` |
 | Unknown outcome | `OutcomeUnknown`, `NodeExecutionInterrupted`, `execution_outcome_unknown` |
 | Configuration | `NodeNotFound`, `NoCodeAvailable`, `ExpressionError` |
-| Integrations | `IntegrationRuntimeUnavailable`, `IntegrationActionFailed`, `invalid_range` |
+| Integrations | `IntegrationRuntimeUnavailable`, `IntegrationActionFailed`, `PreviewOperationBlocked`, `invalid_range`, `rejected_by_provider`, Shopify connection and GraphQL codes |
 | Infrastructure | E2B health check warnings, `E2B_InfrastructureError`, `E2B_SDKError`, `SandboxStartFailed` |
 | Internal coordination | `step_has_active_owner`, `step_ownership_lost`, `execution_not_active` |
 
@@ -155,6 +155,66 @@ Public diagnostics exclude credentials, headers, complete provider bodies, and
 internal traces. Frontend display of `message` is a separate concern; this
 contract does not prove a visible UI fix. Failure notification code still reads
 `value`.
+
+### `rejected_by_provider`
+
+- **Meaning:** The provider received the request and refused the operation with its own validation errors. Puente fails the step instead of returning a result that hides them.
+- **Where it appears:** `IntegrationActionFailed` with `value: "rejected_by_provider"`. For Shopify, the message is `Shopify rechazó la operación: campo: mensaje; …`, built from the mutation's `userErrors`.
+- **Fix:** Correct the input named by each field and message, for example a wrong ID, a missing required value, or a stale `changeFromQuantity`.
+- **Retry:** After correcting the input. The provider did not apply the rejected operation.
+
+### Shopify GraphQL
+
+Errors of the `shopify.admin.graphql` node. Each is `IntegrationActionFailed` with this `value`, except the preview block. See [shopify.md](shopify.md).
+
+| `value` | Cause | Retry safe |
+| --- | --- | --- |
+| `template_uses_references` | `query` contains `{{`. Message: `La consulta no admite referencias {{…}}. Declara el valor como $variable y ponlo en Variables.` | Yes, after moving the value to `variables` |
+| `invalid_input` | `variables` is not a JSON object, or `query` breaks the input limits | Yes, after correcting the input |
+| `input_too_large` | `variables` exceeds 1 MiB | Yes, after reducing it |
+| `invalid_query` | Syntax error, several operations, a `subscription`, a selected `accessToken` field (`Puente no permite leer tokens de acceso de Shopify.`), HTTP `400`, `MAX_COST_EXCEEDED`, or a Shopify validation error | Yes, after correcting the query |
+| `mutation_not_allowed` | `storefrontAccessTokenCreate` or `delegateAccessTokenCreate`, which create credentials | No |
+| `mutation_not_allowed` with name `PreviewOperationBlocked` | A mutation run with **Ejecutar** in the step panel. Message: `Al ejecutar solo este paso, Puente corre consultas, no mutaciones. La mutación se aplica cuando ejecutas el workflow completo (botón «Ejecutar» de la barra) o cuando se activa.` | Run the whole workflow instead |
+| `rejected_by_provider` | A mutation returned `userErrors` | Yes, after correcting the variables |
+| `not_accessible` | See the messages below | Yes, after the user fixes access |
+| `needs_reauth` | The stored secret is missing, or Shopify rejects the client ID or secret, or the app is uninstalled or paused | Yes, after updating the connection |
+| `rate_limited` | Shopify throttled the app after Puente's 2 retries | Yes, later or with a smaller query |
+| `integration_timeout` | A query did not finish in time | Yes, for a query |
+| `integration_unavailable` | Shopify `5xx` or `INTERNAL_SERVER_ERROR` on a query, or Puente cannot decrypt or use the credentials | Yes, for a query |
+| `resource_unavailable` | HTTP `402`, `404`, or `423`, or `SHOP_INACTIVE`: the store is frozen, locked, or inactive | After the merchant resolves it |
+| `result_too_large` | The response exceeds 2 MiB | Yes, after selecting fewer fields or a smaller `first` |
+| `invalid_data` | Shopify returned a non-JSON response | Contact Puente if it persists |
+| `outcome_unknown` | A mutation timed out or Shopify returned `5xx` or `INTERNAL_SERVER_ERROR`. Message: `Shopify no respondió y no se sabe si aplicó el cambio. Revisa la tienda antes de volver a ejecutar.` | No: check the store first |
+
+`not_accessible` messages:
+
+| Situation | Message |
+| --- | --- |
+| The connection does not exist in the team (deleted, or the workflow came from another team) | `La conexión de Shopify de este paso no existe en este equipo. Puede que la hayan desconectado o que el workflow venga de otro equipo. Elige otra conexión en el paso.` |
+| The app and the store belong to different Dev Dashboard organizations | `La app y la tienda no pertenecen a la misma organización de Shopify. Crea la app desde el admin de tu tienda (View Dev Dashboard) e instálala en esa tienda.` |
+| HTTP `403` | `Shopify rechazó la solicitud (403). Si activaste la lista de IP permitidas en tu app, desactívala: Puente aún no tiene una IP fija. Si no, revisa el estado de tu tienda en Shopify.` |
+| Protected customer data not approved | `Activa (o vuelve a activar) el acceso a datos protegidos de clientes en Settings › Access requests de tu app. Sin el nivel 1 no se pueden leer pedidos ni clientes; nombre, email, teléfono y dirección necesitan el nivel 2 y un plan Grow o superior.` |
+| `ACCESS_DENIED` that names a scope | The scope, then `Agrega ese alcance en una nueva versión de la app, publícala con Release, acepta la actualización en tu tienda y pulsa Comprobar conexión.` |
+| `ACCESS_DENIED` without a scope or type | `Falta un alcance o el acceso a datos protegidos de clientes. Revisa ambos en tu app de Shopify y pulsa Comprobar conexión.` |
+
+`needs_reauth` message when Shopify rejects the credentials: `El ID de cliente o el secreto ya no son válidos, o la app se desinstaló o quedó pausada. Actualiza las credenciales de la conexión o reactiva la app en el Dev Dashboard.` The connection can still show `status: "active"`: a failed step does not change it. The user fixes the credentials in the step and presses **Comprobar conexión**. A failed step does not authorize deleting the connection.
+
+The web editor shows these `detail.code` values when the user connects or checks a store. The agent sees them only when the user reports them.
+
+| `detail.code` | Cause | User action |
+| --- | --- | --- |
+| `invalid_shopify_connection` | Invalid domain, client ID, or secret format | Use the `.myshopify.com` domain and copy the credentials again |
+| `shopify_shop_not_permitted` | App and store in different organizations | Create the app from the store admin with **View Dev Dashboard** and install it on that store |
+| `shopify_invalid_client_id` | Shopify does not recognize the client ID | Copy it from **Settings › Credentials**, not from the dashboard URL |
+| `shopify_app_not_installed` | The app is not installed on the store | Install it from **Installs** › **Install app** |
+| `shopify_invalid_client_secret` | The secret does not match the client ID | Copy the secret again; after a rotation, use the new one |
+| `shopify_shop_not_found` | No store with that domain | Use the domain from **Settings › Domains** |
+| `shopify_shop_unavailable` | The store is paused or locked | Resolve the store status in Shopify |
+| `shopify_shop_mismatch` | The credentials belong to another store | Create a new connection for that store |
+| `shopify_client_secret_required` | The client ID changed without a secret, or the stored secret is missing | Paste the app secret in the step |
+| `shopify_shop_already_connected` | The store is already connected in the team | Use the existing connection |
+| `shopify_not_configured`, `shopify_credentials_unavailable` | Puente cannot store or read credentials in this environment | Try again; contact Puente if it persists |
+| `integration_timeout`, `integration_unavailable`, `rate_limited`, `invalid_data` | Shopify did not answer or answered unexpectedly | Try again in a few minutes |
 
 ## Infrastructure
 
