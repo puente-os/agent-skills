@@ -1,14 +1,16 @@
-# Shopify workflow action
+# Shopify workflow actions
 
 ## Contents
 
 - Discover the live contract
+- Choose an action
 - Select a Shopify connection
-- Inputs
-- Output
+- Prebuilt actions
+- GraphQL node inputs
+- GraphQL node output
 - Write the query and variables
 - Mutations
-- Examples
+- GraphQL examples
 - Limits
 - Recover from errors
 
@@ -22,14 +24,29 @@ and `vue_input_schema`, plus `components.schemas.WorkflowNode` and
 `components.schemas.ScenarioCreate`. Use the live contract if it differs from
 this reference. Inputs reject extra properties.
 
-| Node ID | Display name | Changes Shopify data | Manual execution allowed |
-|---|---|---|---|
-| `shopify.admin.graphql` | Shopify · Consulta GraphQL | Only when the document is a `mutation` | Queries only |
+## Choose an action
 
-One node runs one query or mutation of the Shopify Admin GraphQL API. Puente
-fixes the API version on the server (`2026-10`); there is no version input and
-no REST action. Do not invent per-resource Shopify actions, a webhook trigger,
-or bulk operations.
+Shopify has 25 workflow actions that share one connection: 24 prebuilt
+actions, listed in [Prebuilt actions](#prebuilt-actions), and
+`shopify.admin.graphql` (**Shopify · Consulta GraphQL**).
+
+- Prefer a prebuilt action when one covers the task. Its inputs are validated
+  with clear Spanish messages, its output keys are stable, and the user needs
+  no GraphQL.
+- Use the GraphQL node only when no prebuilt action fits, for example to change
+  inventory, read customers, or read a field that a prebuilt output does not
+  return. One GraphQL node runs one query or mutation of the Shopify Admin
+  GraphQL API.
+
+Puente fixes the API version on the server (`2026-10`); there is no version
+input, REST action, webhook trigger, or bulk operation. Use only node IDs that
+appear in the live catalog.
+
+| Node ID | Changes Shopify data | Manual execution allowed |
+|---|---|---|
+| `shopify.admin.graphql` | Only when the document is a `mutation` | Queries only |
+| Prebuilt read actions | No | Yes |
+| Prebuilt write actions | Yes | No |
 
 Manual-execution metadata does not authorize this management skill to run a
 node or workflow. Use the skill for discovery, connection selection, and saved
@@ -56,9 +73,9 @@ defaults to `Shopify · <shop name>`.
 2. Present each as `<display_name> — <provider_identity>` and ask the user to
    choose when there is more than one.
 3. Save the chosen `connection_id` literally in the node.
-4. When no active connection exists, ask the user to open the step
-   **Shopify · Consulta GraphQL** in the Puente editor, press
-   **Conectar Shopify**, and follow the guide. Do not create a connect link.
+4. When no active connection exists, ask the user to open any Shopify step in
+   the Puente editor, press **Conectar Shopify**, and follow the guide. Do not
+   create a connect link.
 
 Read, verify, and disconnect by ID are not available with the Studio key for
 Shopify; they return `404`. Do not retry them with another credential. Never
@@ -66,9 +83,10 @@ ask for or accept the Shopify client secret, an access token, or an `shpat_`
 token in chat.
 
 `active` means the last check with Shopify succeeded. It does not prove that
-the app still has every scope or protected customer data access the query
-needs. To confirm readiness, ask the user to run `query { shop { name } }`
-with **Ejecutar** in that step's panel.
+the app still has every scope or protected customer data access the action
+needs. To confirm readiness, ask the user to run a prebuilt read action, such
+as **Contar pedidos**, or `query { shop { name } }` in the GraphQL node, with
+**Ejecutar** in that step's panel.
 
 ### What the user does in Shopify
 
@@ -109,7 +127,150 @@ the matching `read_` scope. To add scopes, the merchant releases a new app
 version, repeats **Install app** from the app's Overview to accept them in the
 store, and presses **Comprobar conexión** in Puente.
 
-## Inputs
+## Prebuilt actions
+
+Rules shared by every prebuilt action:
+
+- `connection_id` is the first input: the literal connection UUID, without
+  references. Every other input accepts references and formulas.
+- Inputs reject unknown properties. An invalid input fails the step with
+  `invalid_input` and a Spanish message that names the field by its editor
+  label, or states the rule that failed, without repeating the value.
+- A Shopify ID input accepts the numeric ID (`1001`) or the full GID
+  (`gid://shopify/Order/1001`). Outputs return full GIDs; several also return
+  `legacy_id`, the numeric ID.
+- Lists return `next_cursor`. Pass it as `cursor` to read the next page;
+  `null` means there are no more pages.
+- Money is `{"amount": <number>, "currency_code": "<ISO code>"}`.
+- `include_customer_data` is `"no"` (default) or `"sí"`. `"sí"` adds the
+  customer's name, email, phone, and addresses, which need protected customer
+  data level 2.
+- Write actions behave like a GraphQL mutation: **Ejecutar** in the step panel
+  fails with `PreviewOperationBlocked` / `mutation_not_allowed` and the message
+  `Al ejecutar solo este paso, Puente no cambia nada en tu tienda. El cambio se
+  aplica cuando ejecutas el workflow completo (botón «Ejecutar» de la barra) o
+  cuando se activa.` Shopify `userErrors` fail the step with
+  `rejected_by_provider`, and a timeout or `5xx` fails with `outcome_unknown`.
+
+Read the exact inputs, defaults, and limits of each action in the live
+`input_schema`. The tables list the inputs most workflows use; `*` marks a
+required input.
+
+### Orders
+
+| Node ID | Name | Main inputs | Output |
+|---|---|---|---|
+| `shopify.find_orders` | Buscar pedidos | At least one of `order_name` (`#1001`), `email`, `tag`, `sku`, `search`; `page_size` 1–3 | `orders`, `next_cursor` |
+| `shopify.list_orders` | Listar pedidos | `date_field`, `from_date`, `to_date`, `financial_status`, `fulfillment_status`, `tag`, `sku`, `search`, `reverse`, `include_line_items`; `page_size` up to 25 | `orders`, `next_cursor` |
+| `shopify.list_order_line_items` | Listar líneas de un pedido | `order_id`*; `page_size` up to 100 | `line_items`, `next_cursor` |
+| `shopify.count_orders` | Contar pedidos | Same filters as `list_orders`; `limit` (default 10,000) | `count`, `is_exact` |
+| `shopify.get_order_risk` | Leer riesgo de fraude de un pedido | `order_id`* | `order_id`, `order_name`, `recommendation`, `assessments` |
+
+- `find_orders` without filters fails: use `list_orders` to read orders
+  without a filter.
+- `financial_status`: `paid`, `pending`, `authorized`, `partially_paid`,
+  `partially_refunded`, `refunded`, `voided`, `expired`.
+  `fulfillment_status`: `unfulfilled`, `unshipped`, `partial`, `shipped`,
+  `fulfilled`, `scheduled`, `on_hold`, `request_declined`. `date_field`:
+  `created_at` (default), `updated_at`, `processed_at`.
+- Each order has `id`, `name`, `created_at`, `updated_at`, `financial_status`,
+  `fulfillment_status`, `total_price`, `subtotal_price`, `tags`, `note`,
+  `fulfillments` (with tracking), `custom_attributes`, `discount_codes`, and
+  `line_items` when requested. `has_more_line_items: true` means
+  `list_order_line_items` is needed for the rest.
+- `count_*` returns `is_exact: false` when the count reached `limit`.
+- Without `read_all_orders`, Shopify returns only orders from the last 60 days.
+
+### Fulfillments
+
+| Node ID | Name | Main inputs | Output |
+|---|---|---|---|
+| `shopify.find_fulfillment_orders` | Buscar órdenes de despacho de un pedido | Exactly one of `order_id`, `order_name` | `open_fulfillment_order_id`, `open_fulfillment_order_ids`, `fulfillment_orders`, `fulfillments`, `has_more_fulfillment_orders` |
+| `shopify.create_fulfillment` | Crear despacho con seguimiento | Exactly one of `fulfillment_order_id`, `fulfillment_order_ids` (up to 10); `tracking_company`, `tracking_number`, `tracking_url`, `notify_customer` (default `false`) | `fulfillment` |
+| `shopify.create_fulfillment_event` | Crear evento de despacho | `fulfillment_id`*, `status`*, `message`, `happened_at`, `estimated_delivery_at`, `city`, `province`, `country` | `event` |
+
+- To ship an order: `find_fulfillment_orders`, then `create_fulfillment` with
+  `{{<label>_1.open_fulfillment_order_id}}`. That value is `null` when the
+  order has no open fulfillment order, for example when it is already shipped;
+  check it with an `IF_ELSE` first.
+- `status` of an event: `LABEL_PURCHASED`, `LABEL_PRINTED`, `READY_FOR_PICKUP`,
+  `CONFIRMED`, `IN_TRANSIT`, `OUT_FOR_DELIVERY`, `ATTEMPTED_DELIVERY`,
+  `DELAYED`, `DELIVERED`, `FAILURE`, `CARRIER_PICKED_UP`. Use the
+  `fulfillment.id` from `create_fulfillment` or from an order's
+  `fulfillments`.
+
+### Products
+
+| Node ID | Name | Main inputs | Output |
+|---|---|---|---|
+| `shopify.find_variants` | Buscar variantes | `skus` (up to 100), `product_id`, `search`; `page_size` up to 100 | `variants`, `next_cursor` |
+| `shopify.get_variants` | Obtener variantes por ID | `variant_ids`* (up to 100) | `variants`, `not_found_ids` |
+| `shopify.list_products` | Listar productos | `vendor`, `tag`, `product_type`, `status` (`active`, `archived`, `draft`), `search`; `page_size` up to 250 | `products`, `next_cursor` |
+| `shopify.count_products` | Contar productos | Same filters as `list_products`; `limit` | `count`, `is_exact` |
+| `shopify.list_product_tags` | Listar etiquetas de productos | `page_size` up to 500 | `tags`, `next_cursor` |
+| `shopify.list_product_vendors` | Listar marcas de productos | `page_size` up to 500 | `vendors`, `next_cursor` |
+| `shopify.list_smart_collections` | Listar colecciones inteligentes | `page_size` up to 100 | `collections` (with `rules` and `products_count`), `next_cursor` |
+| `shopify.update_variant_prices` | Actualizar precios de variantes | `product_id`*, `variants`*: up to 100 `{"id", "price", "compare_at_price"}` | `variants` |
+| `shopify.add_product_tags` | Agregar etiquetas a un producto | `product_id`*, `tags`* (up to 100) | `product_id`, `tags` |
+| `shopify.remove_product_tags` | Quitar etiquetas de un producto | `product_id`*, `tags`* (up to 100) | `product_id`, `tags` |
+
+- Each variant has `id`, `sku`, `price`, `compare_at_price`, `title`,
+  `product_id`, `product_title`, `product_status`, `vendor`, `barcode`, and
+  `inventory_quantity`. SKUs are not unique in Shopify: check how many
+  variants return before changing one.
+- In `update_variant_prices`, every variant needs `price`,
+  `compare_at_price`, or both. `"compare_at_price": null` removes the compare
+  price; omitting it keeps the current one. All variants must belong to
+  `product_id`.
+- The tag actions return the product's tags after the change.
+
+### Draft orders
+
+| Node ID | Name | Main inputs | Output |
+|---|---|---|---|
+| `shopify.create_draft_order` | Crear borrador de pedido con link de pago | `line_items`* (up to 100), `email`, `shipping_address`, `currency_code`, `shipping_title` + `shipping_price` or `shipping_rate_handle`, `note`, `tags`, `custom_attributes` | `draft_order` |
+| `shopify.get_draft_orders` | Leer estado de borradores de pedido | `draft_order_ids`* (up to 100) | `draft_orders`, `not_found_ids` |
+| `shopify.get_delivery_options` | Consultar tarifas de envío de un borrador | `line_items`*, `shipping_address`*, `currency_code` | `shipping_rates`, `local_delivery_rates` |
+| `shopify.delete_draft_order` | Borrar borrador de pedido | `draft_order_id`* | `deleted_id` |
+
+- A line is `{"variant_id": "<id>", "quantity": 2}` for a store variant, or
+  `{"title": "Servicio", "price": "15000", "quantity": 1}` for a custom item,
+  never both.
+- `currency_code` is the currency of the prices written in the inputs. It is
+  required when a line or the shipping has a price. The draft order and its
+  payment link stay in the store currency: Shopify converts the amounts.
+- Use either a custom shipping line (`shipping_title` and `shipping_price`
+  together) or a `shipping_rate_handle` from `get_delivery_options`, not both.
+- `draft_order.invoice_url` is the payment link to send to the customer.
+  `get_draft_orders` shows whether it was paid: `status` becomes `COMPLETED`
+  and `order_id` and `order_name` appear.
+- `shipping_address` is `{"first_name", "last_name", "address1", "address2",
+  "city", "province_code", "country_code", "zip", "phone", "company"}`, with a
+  two-letter `country_code`.
+
+### Discount codes
+
+| Node ID | Name | Main inputs | Output |
+|---|---|---|---|
+| `shopify.create_discount_code` | Crear código de descuento | `code`*, `percentage`* (0.01–100), `title`, `product_ids` (up to 100), `starts_at`, `ends_at`, `applies_once_per_customer` (default `true`), `usage_limit`, `combines_with_other_discounts` (default `false`) | `discount` |
+| `shopify.deactivate_discount_code` | Desactivar código de descuento | `discount_id`* | `discount` |
+
+- `percentage` is a percent: `10` means 10 % off. Without `product_ids`, the
+  code applies to the whole order. `starts_at` defaults to the moment the step
+  runs.
+- `deactivate_discount_code` ends the code now: its `status` becomes
+  `EXPIRED`. Use the `discount.id` returned by `create_discount_code`.
+
+### Scopes
+
+Reads of orders, risk, and fulfillments need `read_orders`; products and
+collections need `read_products`; draft orders need `write_draft_orders`;
+fulfillments need `write_fulfillments` and the fulfillment order scopes from
+the Puente guide; price and tag changes need `write_products`; discount codes
+need `write_discounts`. A missing scope fails with `not_accessible` and names
+it.
+
+## GraphQL node inputs
 
 | Input | Requirement |
 |---|---|
@@ -121,7 +282,7 @@ Puente keeps `query` as raw text: it never resolves `{{…}}` inside it, and a
 `{{` fails the step with `template_uses_references`. Declare every dynamic
 value as a `$variable` and put it in `variables`.
 
-## Output
+## GraphQL node output
 
 ```json
 {
@@ -187,7 +348,7 @@ top-level `errors`, so a later step never receives incomplete `data` silently.
 - Saving a definition with a mutation does not change Shopify. Default the
   workflow to draft and follow the activation confirmation rules.
 
-## Examples
+## GraphQL examples
 
 Each example was checked against the Shopify Admin GraphQL API reference for
 version 2026-10 on shopify.dev. Shopify IDs, SKUs, dates, and emails are

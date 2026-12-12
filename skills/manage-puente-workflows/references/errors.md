@@ -165,17 +165,17 @@ contract does not prove a visible UI fix. Failure notification code still reads
 
 ### Shopify GraphQL
 
-Errors of the `shopify.admin.graphql` node. Each is `IntegrationActionFailed` with this `value`, except the preview block. See [shopify.md](shopify.md).
+Errors of the Shopify nodes: the `shopify.admin.graphql` node and the prebuilt `shopify.*` actions. Each is `IntegrationActionFailed` with this `value`, except an invalid input (`InvalidIntegrationActionInput`) and the preview block. Rows about `query` and `variables` apply only to the GraphQL node. See [shopify.md](shopify.md).
 
 | `value` | Cause | Retry safe |
 | --- | --- | --- |
 | `template_uses_references` | `query` contains `{{`. Message: `La consulta no admite referencias {{…}}. Declara el valor como $variable y ponlo en Variables.` | Yes, after moving the value to `variables` |
-| `invalid_input` | `variables` is not a JSON object, or `query` breaks the input limits | Yes, after correcting the input |
+| `invalid_input` | An input is missing, has the wrong type or format, or breaks a rule, such as `find_orders` without a filter; `variables` is not a JSON object; or `query` breaks the input limits. The message names the field by its editor label or states the rule, for example `Falta completar «ID del borrador».` or `Revisa el valor de «Estado de pago».` | Yes, after correcting the input |
 | `input_too_large` | `variables` exceeds 1 MiB | Yes, after reducing it |
 | `invalid_query` | Syntax error, several operations, a `subscription`, a selected `accessToken` field (`Puente no permite leer tokens de acceso de Shopify.`), HTTP `400`, `MAX_COST_EXCEEDED`, or a Shopify validation error | Yes, after correcting the query |
 | `mutation_not_allowed` | `storefrontAccessTokenCreate` or `delegateAccessTokenCreate`, which create credentials | No |
-| `mutation_not_allowed` with name `PreviewOperationBlocked` | A mutation run with **Ejecutar** in the step panel. Message: `Al ejecutar solo este paso, Puente corre consultas, no mutaciones. La mutación se aplica cuando ejecutas el workflow completo (botón «Ejecutar» de la barra) o cuando se activa.` | Run the whole workflow instead |
-| `rejected_by_provider` | A mutation returned `userErrors` | Yes, after correcting the variables |
+| `mutation_not_allowed` with name `PreviewOperationBlocked` | A GraphQL mutation or a prebuilt write action run with **Ejecutar** in the step panel. GraphQL message: `Al ejecutar solo este paso, Puente corre consultas, no mutaciones. La mutación se aplica cuando ejecutas el workflow completo (botón «Ejecutar» de la barra) o cuando se activa.` Prebuilt action message: `Al ejecutar solo este paso, Puente no cambia nada en tu tienda. El cambio se aplica cuando ejecutas el workflow completo (botón «Ejecutar» de la barra) o cuando se activa.` | Run the whole workflow instead |
+| `rejected_by_provider` | A mutation or a prebuilt write action returned `userErrors`, for example `Shopify rechazó la operación: Draft order not found` | Yes, after correcting the input |
 | `not_accessible` | See the messages below | Yes, after the user fixes access |
 | `needs_reauth` | The stored secret is missing, or Shopify rejects the client ID or secret, or the app is uninstalled or paused | Yes, after updating the connection |
 | `rate_limited` | Shopify throttled the app after Puente's 2 retries | Yes, later or with a smaller query |
@@ -184,7 +184,7 @@ Errors of the `shopify.admin.graphql` node. Each is `IntegrationActionFailed` wi
 | `resource_unavailable` | HTTP `402`, `404`, or `423`, or `SHOP_INACTIVE`: the store is frozen, locked, or inactive | After the merchant resolves it |
 | `result_too_large` | The response exceeds 2 MiB | Yes, after selecting fewer fields or a smaller `first` |
 | `invalid_data` | Shopify returned a non-JSON response | Contact Puente if it persists |
-| `outcome_unknown` | A mutation timed out or Shopify returned `5xx` or `INTERNAL_SERVER_ERROR`. Message: `Shopify no respondió y no se sabe si aplicó el cambio. Revisa la tienda antes de volver a ejecutar.` | No: check the store first |
+| `outcome_unknown` | A mutation or a prebuilt write action timed out, Shopify returned `5xx` or `INTERNAL_SERVER_ERROR`, or Shopify answered without the changed object. Message: `Shopify no respondió y no se sabe si aplicó el cambio. Revisa la tienda antes de volver a ejecutar.` | No: check the store first |
 
 `not_accessible` messages:
 
