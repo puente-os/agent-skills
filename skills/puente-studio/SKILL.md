@@ -1,6 +1,6 @@
 ---
 name: puente-studio
-description: Build and manage Puente OS web applications with Puente Studio, including React and TypeScript apps, dynamic database tables, integrations, local pull and push workflows, validation, and publication. Use whenever working with Puente Studio applications, artefactos, tables, credentials, or deployment workflows.
+description: Build and manage Puente OS web applications with Puente Studio, including React and TypeScript apps, dynamic database tables, the plan's credit balance, integrations, local pull and push workflows, validation, and publication. Use whenever working with Puente Studio applications, artefactos, tables, credits, credentials, or deployment workflows.
 ---
 
 # Puente Studio — Skill v2
@@ -68,6 +68,7 @@ X-API-Key: {STUDIO_KEY}
 | **Bulk insert público** | POST | `{BASE_URL}/public/artefacto/{group_id}/tablas/{tabla_id}/datos/bulk` |
 | **Bulk delete público** | DELETE | `{BASE_URL}/public/artefacto/{group_id}/tablas/{tabla_id}/datos/bulk` |
 | **Query avanzada público** | POST | `{BASE_URL}/public/artefacto/{group_id}/tablas/{tabla_id}/query` |
+| Saldo de créditos del plan | GET | `{BASE_URL}/planes/creditos` |
 
 > Usa siempre `/meta` para obtener `public_id`, `slug` y `fecha_creacion` sin descargar el código fuente completo.
 > Usa siempre el `group_id` para pushear y leer — es el identificador estable que no cambia entre versiones.
@@ -106,6 +107,9 @@ Nunca uses la `STUDIO_KEY` dentro del código de una app publicada — es una cr
 - **Insertar** una fila
 - **Actualizar** una fila existente por su `fila_id`
 - **Insertar en masa** hasta 10 000 filas en una sola operación
+
+### Créditos del plan
+- **Consultar** cuántos créditos se han usado, cuántos quedan y cuándo se reinician, igual que en Ajustes
 
 ### Proyectos y tareas (otra skill)
 Los proyectos son las carpetas que agrupan apps, tablas, workflows y agentes, y cada uno lleva un tablero Kanban de tareas. **No se gestionan desde aquí:** carga la skill `manage-puente-projects` cuando el usuario quiera organizar el workspace en carpetas, agrupar componentes, o crear y mover tareas. Sus endpoints cuelgan de `/proyectos`, no de `/studio`.
@@ -645,6 +649,49 @@ Content-Type: application/json
 }
 ```
 Máximo 10 000 filas por request. Operación atómica — si alguna fila falla, **ninguna** se inserta.
+
+---
+
+## Créditos del plan
+
+Úsalo cuando el usuario pregunte cuántos créditos lleva, cuántos le quedan o cuándo se reinician. Devuelve lo mismo que la sección de créditos de Ajustes. Es solo lectura y no consume créditos.
+
+```http
+GET {BASE_URL}/planes/creditos
+X-API-Key: {STUDIO_KEY}
+```
+
+```json
+{
+  "alcance": "empresa",
+  "billing_mode": "empresa",
+  "empresa_id": 1,
+  "empresa_nombre": "Mi empresa",
+  "equipo_id": 2,
+  "equipo_nombre": "Base",
+  "plan_nombre": "Scale",
+  "plan_key": "scale",
+  "creditos_totales": 1500000,
+  "creditos_consumidos": 28152,
+  "creditos_disponibles": 1471848,
+  "porcentaje_uso": 1.88,
+  "fecha_inicio_periodo": "2026-11-19T21:34:00Z",
+  "proximo_reinicio": "2026-12-19T21:34:00Z"
+}
+```
+
+- `alcance: "empresa"`: el saldo es de toda la empresa y lo comparten todos sus equipos.
+- `alcance: "equipo"`: la empresa factura por equipo y el saldo es solo el del equipo de la `STUDIO_KEY`. Una key no puede consultar el saldo de otro equipo.
+- `proximo_reinicio` viene en UTC. Muéstralo en la hora local del usuario. Es `null` en el plan gratuito, que no reinicia sus créditos cada mes.
+- Si `proximo_reinicio` ya pasó, el ciclo terminó y los créditos se reinician con el próximo uso.
+
+Responde con este formato:
+
+```
+Créditos: 28.152 usados de 1.500.000 (2 % usado).
+Te quedan 1.471.848 créditos.
+Próximo reinicio: 19 dic 2026, 18:34.
+```
 
 ---
 
