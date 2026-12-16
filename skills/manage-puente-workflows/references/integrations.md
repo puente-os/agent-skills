@@ -31,6 +31,7 @@ provider's reference for its endpoints, verification rules, and node contracts.
 | Facebook Lead Ads | `facebook_lead_ads.new_lead` | `facebook-lead-ads` | `active`, then selected Page and Forms are accessible | [facebook-lead-ads.md](facebook-lead-ads.md) |
 | Outlook | `outlook.*` | `outlook` | Inbox verification returns public status `active` | [outlook.md](outlook.md) |
 | Shopify | `shopify.*` | `shopify` | Public status is `active`, then a prebuilt read action or `{ shop { name } }` succeeds | [shopify.md](shopify.md) |
+| SAP Business One | `sap_b1.*` | `sap-b1-service-layer` | Public status is `active`, then a small `sap_b1.get_records` read succeeds | [sap-b1.md](sap-b1.md) |
 | Token connections (Bsale, WhatsApp, ElevenLabs, Granola, OpenRouter, Zendesk, WooCommerce, SQL Server) | Catalog `connection_provider` | `bsale`, `whatsapp`, `elevenlabs`, `granola`, `openrouter`, `zendesk`, `woocommerce`, `sqlserver` | Public status is `active` | [static-connections.md](static-connections.md) |
 
 Do not infer a connection provider or route from an action prefix. A provider
