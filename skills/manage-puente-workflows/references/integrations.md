@@ -31,6 +31,7 @@ provider's reference for its endpoints, verification rules, and node contracts.
 | Facebook Lead Ads | `facebook_lead_ads.new_lead` | `facebook-lead-ads` | `active`, then selected Page and Forms are accessible | [facebook-lead-ads.md](facebook-lead-ads.md) |
 | Outlook | `outlook.*` | `outlook` | Inbox verification returns public status `active` | [outlook.md](outlook.md) |
 | Shopify | `shopify.*` | `shopify` | Public status is `active`, then a prebuilt read action or `{ shop { name } }` succeeds | [shopify.md](shopify.md) |
+| Token connections (Bsale, WhatsApp, ElevenLabs, Granola, OpenRouter, Zendesk, WooCommerce, SQL Server) | Catalog `connection_provider` | `bsale`, `whatsapp`, `elevenlabs`, `granola`, `openrouter`, `zendesk`, `woocommerce`, `sqlserver` | Public status is `active` | [static-connections.md](static-connections.md) |
 
 Do not infer a connection provider or route from an action prefix. A provider
 must be documented here and in its provider reference before this skill uses
@@ -77,6 +78,11 @@ For Shopify, the user creates and manages the connection in the Puente web
 editor. The Studio key only lists Shopify connections; read, verify,
 disconnect, and connect-link routes do not apply. Follow
 [shopify.md](shopify.md).
+
+For token connections, the user creates, edits, and deletes connections in
+**Credenciales** in the Puente web app. The Studio key only lists them. Never
+take API keys, tokens, or passwords in the chat. Follow
+[static-connections.md](static-connections.md).
 
 Before creating an authorization link:
 
@@ -126,6 +132,9 @@ another link automatically after an interrupted request.
 Disconnect only when the user explicitly requests it. Use the selected
 provider's documented route. A failed verification or workflow action does not
 authorize disconnection or replacement.
+
+Deleting a connection deactivates the active workflows that use it and emails
+their creators. Tell the user this before disconnecting.
 
 ## Add another integration
 
