@@ -175,6 +175,8 @@ run the checker with `--node-id core.antibot_browser`.
 
 Build every `inputs` key from `input_schema`. Ask the user for missing required values; do not fabricate credentials, URLs, table IDs, model selections, recipient identifiers, or other operational data.
 
+When a node has a `connection_id` input of type `credential`, use a saved connection instead of asking for tokens. Follow [static-connections.md](static-connections.md): leave secret inputs empty and never take API keys, tokens, or passwords in the chat.
+
 A later node can reference an earlier node's output with the workflow context-key syntax:
 
 ```text
