@@ -27,6 +27,7 @@ connection record.
 | Zendesk | `zendesk` | Subdomain, email, API token |
 | WooCommerce | `woocommerce` | Store URL, consumer key, consumer secret |
 | SQL Server | `sqlserver` | Server, port, database, username, password, encryption |
+| SAP Business One | `sap-b1-service-layer` | Service Layer URL, company database, username, password, certificate validation. See [sap-b1.md](sap-b1.md) |
 
 ## Identify a token-connection node
 
