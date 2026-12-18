@@ -10,6 +10,7 @@ token connection, and the shared rules for these connections apply.
 - Discover the live contract
 - Connection
 - Get records
+- Read an exposed SQL view
 - Run a saved SQL query
 - Output and limits
 - Errors
@@ -55,13 +56,13 @@ value, not a reference.
 
 ## Get records
 
-`sap_b1.get_records` reads a Service Layer entity, with optional OData query
-options.
+`sap_b1.get_records` reads a Service Layer entity or an exposed SQL view.
+Both support OData query options.
 
 | Input | Type | Default | Notes |
 |---|---|---|---|
 | `connection_id` | credential | required | Literal value only |
-| `entity` | string | required | Entity name, for example `Orders`, `BusinessPartners`, `Items`, or `SalesPersons`. Letters, digits, and `_` only. Literal value only |
+| `entity` | string | required | Literal entity name such as `Items` or `Orders`, or an exposed view path such as `view.svc/Stock_B1SLQuery` |
 | `select` | string | `null` | Value for `$select`: field names separated by commas |
 | `filter` | string | `null` | Value for `$filter` |
 | `order_by` | string | `null` | Value for `$orderby`, for example `DocDate desc` |
@@ -85,6 +86,35 @@ Example: list open sales orders.
   "max_rows": 200
 }
 ```
+
+## Read an exposed SQL view
+
+Use `sap_b1.get_records` with `entity` set to `view.svc/<view_name>`.
+Keep the connection URL at `/b1s/v1` or `/b1s/v2`. The view name must end in
+`B1SLQuery`. Use the exact name from SAP. Entity and view names can contain
+up to 128 ASCII letters, digits, or underscores and cannot start with a digit.
+
+Ask the SAP administrator to expose the view in Service Layer and grant the
+connection user read access to it. Confirm the available columns with a small
+read. A successful login alone does not confirm access to the view.
+
+For example, read positive stock from a view with one row per item and warehouse.
+
+```json
+{
+  "connection_id": "<connection_id>",
+  "entity": "view.svc/Stock_B1SLQuery",
+  "select": "ItemCode,WhsCode,Stock",
+  "filter": "Stock gt 0",
+  "order_by": "ItemCode,WhsCode",
+  "max_rows": 200
+}
+```
+
+Use `filter` on exposed columns to narrow the results. The `sql_code` and
+`parameters` inputs apply only to saved SQL queries. For multiple pages,
+choose an `order_by` that uniquely identifies each row. While `truncated` is
+true, add `row_count` to `skip` and repeat with the same filter and order.
 
 ## Run a saved SQL query
 
