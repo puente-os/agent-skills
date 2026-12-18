@@ -9,6 +9,7 @@ provider's reference for its endpoints, verification rules, and node contracts.
 
 - Supported integrations
 - Authentication and scope
+- List saved team credentials
 - Public connection record
 - Connection-first interaction
 - Reuse an existing connection
@@ -51,6 +52,15 @@ Connection records and identifiers are scoped to the Studio key's team.
 `connection_id` is an opaque Puente identifier, not an account email, provider
 token, provider connection ID, or workflow reference. Never expose underlying
 provider credentials or private identifiers.
+
+## List saved team credentials
+
+Call `GET /studio/integrations/connections` once for the whole team. To filter
+by provider, use `?provider=<connection_provider>`. Show the records in `data`
+as a table with provider, display name, account and status. Omit hidden values.
+Keep connection IDs internal. Report an empty list only after a successful
+request. Show inactive connections in the inventory and offer only `active`
+connections for use. Do not create authorization links during discovery.
 
 ## Public connection record
 
