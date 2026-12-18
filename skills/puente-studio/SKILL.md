@@ -38,6 +38,12 @@ X-API-Key: {STUDIO_KEY}
 
 ---
 
+## Consultar las credenciales guardadas
+
+Si el usuario pide ver sus credenciales, llama a `GET /studio/integrations/connections` con la clave de Studio. Para un solo proveedor, agrega `?provider=<connection_provider>`.
+
+Muestra las conexiones de `data` en una tabla con proveedor, nombre, cuenta y estado. Omite los datos ocultos y conserva los identificadores para uso interno. Solo las conexiones con estado `active` están listas para usar. Si la lista está vacía, indícalo. Si la consulta falla, informa el error. No generes enlaces de autorización al listar credenciales.
+
 ## ⚡ Referencia rápida de endpoints
 
 | Acción | Método | Endpoint |
