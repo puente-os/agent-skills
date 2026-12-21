@@ -9,6 +9,7 @@ provider's reference for its endpoints, verification rules, and node contracts.
 
 - Supported integrations
 - Authentication and scope
+- List saved team credentials
 - Public connection record
 - Connection-first interaction
 - Reuse an existing connection
@@ -52,6 +53,17 @@ Connection records and identifiers are scoped to the Studio key's team.
 token, provider connection ID, or workflow reference. Never expose underlying
 provider credentials or private identifiers.
 
+## List saved team credentials
+
+Call `GET /studio/integrations/connections` once for the whole team. To filter
+by provider, use `?provider=<connection_provider>`. If an unfiltered request
+fails because the API requires `provider`, ask which provider to list.
+Show the records in `data`
+as a table with provider, display name, account and status. Omit hidden values.
+Keep connection IDs internal. Report an empty list only after a successful
+request. Show inactive connections in the inventory and offer only `active`
+connections for use. Do not create authorization links during discovery.
+
 ## Public connection record
 
 The documented connection list and read operations return public records with:
@@ -62,6 +74,7 @@ The documented connection list and read operations return public records with:
 - `provider_identity`: connected account email when available, otherwise
   `null`;
 - `status`: public readiness state;
+- `can_reconnect`: optional permission to offer recovery for this record;
 - `team_id`;
 - `created_at`;
 - `updated_at`.
@@ -85,7 +98,7 @@ For token connections, the user creates, edits, and deletes connections in
 take API keys, tokens, or passwords in the chat. Follow
 [static-connections.md](static-connections.md).
 
-Before creating an authorization link:
+Before creating a new connection:
 
 1. Call the selected provider's documented connection-list route.
 2. Keep only records whose public `status` is exactly `active`.
@@ -100,7 +113,29 @@ Before creating an authorization link:
 
 Do not present `needs_reauth` or `not_accessible` connections as ready. Report
 their state separately when useful. If there are no active connections, say so
-and offer the selected provider's new-connection flow.
+and offer recovery when available.
+
+## Reconnect a saved connection
+
+1. Read `GET /studio/integrations/connections?provider=<connection_provider>`
+   with the team's Studio key. Offer recovery only for `needs_reauth` with
+   `can_reconnect: true`. If the field is absent or false, direct the user to
+   **Credenciales**.
+2. Wait for an explicit request in private chat. Ask the user to select one
+   account if the choice is ambiguous. Keep its ID and visible identity.
+3. Call `POST /studio/integrations/connections/{connection_id}/reconnect` once
+   with no body. Check the returned ID before sharing the Puente `connect_link`
+   and `expires_at`. The link is single-use and valid for at most 24 hours.
+   Never log it or save it in a workflow.
+4. Ask the user to authorize the same account in Puente and reply when done.
+   Then list the provider again and apply its verification rules. Confirm
+   success only for the same ID with `active` status and matching visible
+   identity. Report any mismatch or incomplete verification. Keep workflow
+   references intact. Do not replace the connection or rerun the workflow.
+
+If access is denied or recovery is unsupported, direct the user to
+**Credenciales**. Do not poll or retry automatically. After failure, expiry,
+or cancellation, issue another link only on request. It invalidates the old one.
 
 ## Reuse an existing connection
 

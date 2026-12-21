@@ -38,6 +38,21 @@ X-API-Key: {STUDIO_KEY}
 
 ---
 
+## Consultar las credenciales guardadas
+
+Si el usuario pide ver sus credenciales, llama a `GET /studio/integrations/connections` con la clave de Studio. Para un solo proveedor, agrega `?provider=<connection_provider>`. Si la API exige `provider` al listar todo el equipo, pide al usuario que elija un proveedor y consulta solo ese proveedor.
+
+Muestra las conexiones de `data` en una tabla con proveedor, nombre, cuenta y estado. Omite los datos ocultos y conserva los identificadores para uso interno. Solo las conexiones con estado `active` están listas para usar. Si la lista está vacía, indícalo. Si la consulta falla, informa el error. No generes enlaces de autorización al listar credenciales.
+
+## Reconectar una cuenta guardada
+
+1. Consulta `GET /studio/integrations/connections?provider=<connection_provider>` con la clave del equipo. Ofrece **Reconectar** solo si la cuenta tiene `status: needs_reauth` y `can_reconnect: true`. Si falta el permiso o la cuenta no admite esta opción, indica al usuario que abra **Credenciales**.
+2. Espera a que el usuario solicite la reconexión de una cuenta concreta en un chat privado. Si hay varias, pide que elija una por nombre o correo. No adivines la cuenta ni pidas contraseñas o tokens.
+3. Llama una sola vez a `POST /studio/integrations/connections/{connection_id}/reconnect` sin cuerpo. Si el ID de la respuesta coincide, muestra `connect_link` como **Reconectar con Puente** junto con `expires_at`. El enlace es privado, de un solo uso y vence en un máximo de 24 horas. No lo guardes en archivos, registros ni aplicaciones.
+4. Pide que abra el enlace, autorice la misma cuenta en Puente y avise al terminar. Solo entonces vuelve a consultar el proveedor. Confirma el éxito si el mismo `connection_id` está `active` y la identidad visible coincide. Si no puedes verificarlo, avisa al usuario. No crees otra conexión ni modifiques o ejecutes flujos.
+
+Si la API rechaza la solicitud, dirige al usuario a **Credenciales**. Si el enlace vence, se cancela o falla la solicitud, no repitas el POST automáticamente. Genera otro enlace solo si el usuario lo pide. El nuevo invalida el anterior.
+
 ## ⚡ Referencia rápida de endpoints
 
 | Acción | Método | Endpoint |
