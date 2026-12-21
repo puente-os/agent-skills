@@ -35,7 +35,7 @@ Send `X-API-Key: <STUDIO_KEY>` on every request. The credential supplies the com
 | Integration catalog | `GET /workflows/integrations` | Use to discover valid `node_id` values and their public input schemas. |
 | Function catalog | `GET /workflows/functions` | Read-only list of field functions; see [expressions.md](expressions.md). |
 | Preview a field value | `POST /workflows/expressions/evaluate` | Read-only formula preview with sample `variables`; it never runs or saves a workflow. |
-| List definitions | `GET /workflows/?all_versions=false` | Latest version per group. Includes agents; read `kind`. Never send `all_versions=true`; see List. |
+| List definitions | `GET /workflows/?all_versions=false` | Latest version per group. Includes agents; read `kind`. For team history and pagination, see [List](#list). |
 | Read one definition | `GET /workflows/{id}` | Version `id`, or `scenario_group_id` for the latest version. Returns the complete definition. |
 | List a group's versions | `GET /workflows/groups/{scenario_group_id}/versions` | Metadata only, newest first; page with `before_version`. |
 | Create definition | `POST /workflows/` | Omit `scenario_group_id`; acknowledge automatic service effects. |
@@ -190,7 +190,21 @@ X-API-Key: ...
 
 Returns the latest version of each workflow and agent of the credential's team. Use it to find a workflow and its `scenario_group_id`.
 
-Never send `all_versions=true`. It returns every version of every team workflow with complete definitions; for large teams the response exceeds the server limit and fails with `500`. To inspect or compare versions, use the two reads below.
+For one workflow, use the version or group reads below. Only fetch full team history when the user explicitly requests it.
+
+Older deployments can ignore `page_size` and return the entire team history. First check that `GET /workflows/` declares `page_size` and `cursor` in the target API's OpenAPI schema, or use an observed `400` with `detail.code` equal to `workflow_pagination_required` from that API as confirmation. Do not send an unpaginated history request to test support. If support is unknown, use the group endpoints instead and report the limitation.
+
+For full team history on a supported deployment, start with:
+
+```http
+GET /workflows/?all_versions=true&page_size=20
+X-API-Key: ...
+```
+
+- Use a page size from 1 to 50. Each item includes a full definition. Process one page at a time.
+- Read `items`. Stop when `next_cursor` is null. Otherwise pass its value as `cursor` and keep the same team, filters, and page size. For example, `GET /workflows/?all_versions=true&page_size=20&cursor={next_cursor}`.
+- Pages are ordered by version ID. Use `is_latest` to identify the current version. If the response is a bare array or the cursor repeats, stop and report that pagination could not be verified.
+- For a paginated list of current definitions only, use `all_versions=false` with the same paging parameters.
 
 ### Inspect a saved version or group
 
@@ -408,7 +422,8 @@ For selection, version constraints, submission, status, and uncertain-response r
 - `403`: the operation attempts a resource outside the credential's team, or the member lacks the required permission. `GET /workflows/groups/{scenario_group_id}/versions` returns `detail` as an object `{code, message}`.
 - `404`: the requested workflow, version, workflow group, or execution does not exist or belongs to another team or company. `GET /workflows/{id}` and `GET /workflows/groups/{scenario_group_id}/versions` return `{"detail": "Workflow no encontrado"}`, also for an `equipo_id` other than the credential's team, a malformed ID, or a version `id` sent as a group.
 - `409`: `PUT /workflows/{scenario_id}/status` received a version that is not the latest. Deleting the current version of an active workflow with several versions also returns `409`; it must be deactivated first. `GET /workflows/groups/{scenario_group_id}/versions` returns `409` when the group has versions in two teams.
-- `500` on `GET /workflows/?all_versions=true`: the complete history of a large team exceeds the response limit. Do not retry it; use the reads in Inspect a saved version or group and List a group's versions.
+- `400` with `detail.code=workflow_pagination_required`: do not repeat the same request. For one workflow, use `GET /workflows/{id}` or `GET /workflows/groups/{scenario_group_id}/versions`. For team history, add `page_size=20`, preserve any cursor and team selection, and follow [List](#list).
+- `500` on a legacy unpaginated history request: stop. Use the group endpoints for individual workflows. Do not assume that adding a page size will limit the response on an older deployment.
 - `422`: the payload shape is invalid, a schedule validation code applies (see Schedule triggers), a field formula is invalid (see Field formula validation), or `PUT /workflows/groups/{scenario_group_id}/kind` asked for `agent` on a workflow without an `AGENT` or `AGENT_ADVANCED` node (`Necesita un paso de agente`).
 
 Never print the Studio credential or persist it outside the current project's ignored `.env`. Do not automatically retry create, version, status, kind, or execution-retry mutations after a network interruption. For an uncertain retry response, follow the linked-execution recovery procedure in [retry.md](retry.md).
