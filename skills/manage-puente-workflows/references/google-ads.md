@@ -6,6 +6,7 @@
 - Connect a Google Ads account
 - Shared inputs and campaign output
 - Get a campaign
+- Enable or pause a campaign
 - Get campaign metrics
 - Search with GAQL
 - Use outputs in later nodes
@@ -26,11 +27,12 @@ from this reference. Inputs reject extra properties.
 | `google_ads.get_campaign` | Get Campaign | No | Yes |
 | `google_ads.get_campaign_metrics` | Get Campaign Metrics | No | Yes |
 | `google_ads.search` | Search | No | Yes |
+| `google_ads.update_campaign_status` | Update Campaign Status | Yes | No |
 
-These actions read data. Use Search for a custom GAQL report, including daily
+Use Search for a custom GAQL report, including daily
 rows and conversion value. Use Get Campaign Metrics for its fixed six metrics
-aggregated over a date range. These nodes do not expose campaign creation,
-editing, activation, budget changes, or billing.
+aggregated over a date range. Update Campaign Status changes only the status
+of an existing campaign. It cannot create campaigns or change budgets.
 Do not invent account-list or campaign-browser endpoints. Ask for the intended
 customer ID, campaign ID when needed, and manager customer ID when applicable.
 Do not add a provider API version to the node ID or invent a version input.
@@ -81,8 +83,8 @@ authorization and reply, then read and verify that connection. Link creation
 alone does not make it ready. A requested disconnect returns `204 No Content`.
 
 Authorization requests Google's `https://www.googleapis.com/auth/adwords`
-scope plus account identity scopes. The Google Ads scope can permit Ads changes,
-although these Puente actions only read data. Explain this scope before
+scope plus account identity scopes. The connected account needs write access
+to enable or pause campaigns. Explain this scope before
 new authorization. Do not ask an external Studio user for developer tokens,
 Google access tokens, Nango credentials, OAuth secrets, or backend access.
 Do not use JWT-only `/integrations/...` routes with a Studio key.
@@ -92,7 +94,7 @@ Do not use JWT-only `/integrations/...` routes with a Studio key.
 | Input | Requirement |
 |---|---|
 | `connection_id` | Required literal Puente connection UUID from connection discovery; no workflow expression |
-| `customer_id` | Required string of exactly 10 digits, without hyphens; identifies the Ads customer to query |
+| `customer_id` | Required string of exactly 10 digits, without hyphens; identifies the target Ads customer |
 | `login_customer_id` | Optional manager customer ID, exactly 10 digits without hyphens; default null |
 
 Keep IDs as strings, including leading zeros. `customer_id` is the target
@@ -142,6 +144,41 @@ selected connection and resources before saving.
   "index_position": 1
 }
 ```
+
+## Enable or pause a campaign
+
+Use `google_ads.update_campaign_status` with the same saved Google Ads
+connection as `google_ads.search`. Supply `connection_id`, `customer_id`,
+`campaign_id`, and `status`. Include `login_customer_id` for manager access.
+Use `ENABLED` to allow the campaign to serve ads and incur costs, or `PAUSED`
+to pause it. No other status is valid.
+
+**Omitting `validate_only` sets it to `false`.** When the workflow runs, it
+requests a real status change. For a check without a change, set
+`validate_only` to the boolean `true` as in this example. Replace the sample
+IDs before saving. Manual preview is disabled in both modes.
+
+```json
+{
+  "label": "check_pause",
+  "node_id": "google_ads.update_campaign_status",
+  "inputs": {
+    "connection_id": "11111111-1111-4111-8111-111111111111",
+    "customer_id": "1234567890",
+    "login_customer_id": "9876543210",
+    "campaign_id": "123456789",
+    "status": "PAUSED",
+    "validate_only": true
+  },
+  "on_error": "stop",
+  "index_position": 1
+}
+```
+
+Both modes return `resource_name`. A later node can use
+`{{check_pause_1.resource_name}}`. A successful validation identifies the
+target campaign without changing its status. Use Get Campaign to check
+the current status after a write.
 
 ## Get campaign metrics
 
@@ -299,7 +336,8 @@ and [troubleshooting.md](troubleshooting.md) for workflow error envelopes.
 
 | Code | User action |
 |---|---|
-| `invalid_input` | Check string IDs, date order, GAQL syntax and field compatibility, optional nulls, page token, and absence of extra inputs |
+| `outcome_unknown` | Check the campaign status before a retry. The change may have succeeded. |
+| `invalid_input` | Check the Google Ads error message, status, string IDs, date order, GAQL syntax and field compatibility, optional nulls, page token, and absence of extra inputs |
 | `needs_reauth` | Offer the documented authorization flow after the user chooses it |
 | `not_accessible` | Check the selected connection, customer ID, manager context, and Google account access |
 | `resource_unavailable` | Check the campaign ID and its customer account |
