@@ -6,6 +6,7 @@
 - Connect a Google Ads account
 - Shared inputs and campaign output
 - Get a campaign
+- Create a campaign
 - Enable or pause a campaign
 - Get campaign metrics
 - Search with GAQL
@@ -27,6 +28,7 @@ from this reference. Inputs reject extra properties.
 | `google_ads.get_campaign` | Get Campaign | No | Yes |
 | `google_ads.get_campaign_metrics` | Get Campaign Metrics | No | Yes |
 | `google_ads.search` | Search | No | Yes |
+| `google_ads.create_campaign` | Create Campaign | Yes | No |
 | `google_ads.update_campaign_status` | Update Campaign Status | Yes | No |
 
 Use Search for a custom GAQL report, including daily
@@ -84,7 +86,7 @@ alone does not make it ready. A requested disconnect returns `204 No Content`.
 
 Authorization requests Google's `https://www.googleapis.com/auth/adwords`
 scope plus account identity scopes. The connected account needs write access
-to enable or pause campaigns. Explain this scope before
+to create, enable or pause campaigns. Explain this scope before
 new authorization. Do not ask an external Studio user for developer tokens,
 Google access tokens, Nango credentials, OAuth secrets, or backend access.
 Do not use JWT-only `/integrations/...` routes with a Studio key.
@@ -144,6 +146,94 @@ selected connection and resources before saving.
   "index_position": 1
 }
 ```
+
+## Create a campaign
+
+Use `google_ads.create_campaign` with the same connection as Search. Supply
+the shared inputs and a `mutate_operations` JSON array. Puente sends all
+operations in one atomic `googleAds:mutate` request. Use one `create` per
+operation and exactly one `campaignOperation`. Updates and removals are invalid.
+
+**Set `validate_only: true` for a check without writes.** It defaults to
+`false`, so each workflow run can create another campaign. Manual preview is
+disabled in both modes. The campaign defaults to `PAUSED` when you omit
+`campaignOperation.create.status`. Use `ENABLED` only when the user explicitly
+requests a live campaign and confirms the budget. It can incur costs.
+
+Use Google Ads REST field names inside the array. Assign distinct negative
+temporary IDs and define each resource before its first use. Each ad group
+must reference the new campaign. Ads and keywords must reference a group
+created earlier in this request.
+
+This Search campaign example checks a daily budget of 10 account currency
+units. Replace all sample IDs, names, amounts, keyword, ad copy and URL.
+Confirm the political advertising declaration and bidding strategy with the
+user before saving.
+
+```json
+{
+  "label": "check_campaign",
+  "node_id": "google_ads.create_campaign",
+  "inputs": {
+    "connection_id": "11111111-1111-4111-8111-111111111111",
+    "customer_id": "1234567890",
+    "validate_only": true,
+    "mutate_operations": [
+      {"campaignBudgetOperation": {"create": {
+        "resourceName": "customers/1234567890/campaignBudgets/-1",
+        "name": "Spring search budget",
+        "amountMicros": "10000000",
+        "deliveryMethod": "STANDARD",
+        "explicitlyShared": false
+      }}},
+      {"campaignOperation": {"create": {
+        "resourceName": "customers/1234567890/campaigns/-2",
+        "name": "Spring search",
+        "campaignBudget": "customers/1234567890/campaignBudgets/-1",
+        "advertisingChannelType": "SEARCH",
+        "status": "PAUSED",
+        "maximizeConversions": {},
+        "containsEuPoliticalAdvertising": "DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING"
+      }}},
+      {"adGroupOperation": {"create": {
+        "resourceName": "customers/1234567890/adGroups/-3",
+        "campaign": "customers/1234567890/campaigns/-2",
+        "name": "Garden tools",
+        "type": "SEARCH_STANDARD"
+      }}},
+      {"adGroupCriterionOperation": {"create": {
+        "adGroup": "customers/1234567890/adGroups/-3",
+        "keyword": {"text": "garden tools", "matchType": "PHRASE"}
+      }}},
+      {"adGroupAdOperation": {"create": {
+        "adGroup": "customers/1234567890/adGroups/-3",
+        "ad": {
+          "finalUrls": ["https://example.com/garden"],
+          "responsiveSearchAd": {
+            "headlines": [
+              {"text": "Garden Tools"},
+              {"text": "Shop Spring Supplies"},
+              {"text": "Find Your Next Trowel"}
+            ],
+            "descriptions": [
+              {"text": "Browse hand tools for planting and weeding."},
+              {"text": "Compare garden tools for your spring projects."}
+            ]
+          }
+        }
+      }}}
+    ]
+  },
+  "on_error": "stop",
+  "index_position": 1
+}
+```
+
+A successful check returns `validate_only: true`, `resource_name: null` and
+`resource_names: []`. A successful write returns `validate_only: false`, the
+campaign's permanent `resource_name` and all permanent `resource_names` in
+request order. Use the numeric last segment of the campaign resource name
+for later actions that require `campaign_id`.
 
 ## Enable or pause a campaign
 
@@ -336,7 +426,7 @@ and [troubleshooting.md](troubleshooting.md) for workflow error envelopes.
 
 | Code | User action |
 |---|---|
-| `outcome_unknown` | Check the campaign status before a retry. The change may have succeeded. |
+| `outcome_unknown` | Check Google Ads for the new campaign and budget or the requested status before any retry. A repeat create can duplicate resources. |
 | `invalid_input` | Check the Google Ads error message, status, string IDs, date order, GAQL syntax and field compatibility, optional nulls, page token, and absence of extra inputs |
 | `needs_reauth` | Offer the documented authorization flow after the user chooses it |
 | `not_accessible` | Check the selected connection, customer ID, manager context, and Google account access |
