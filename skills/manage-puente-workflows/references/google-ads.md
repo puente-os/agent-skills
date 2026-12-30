@@ -7,6 +7,8 @@
 - Shared inputs and campaign output
 - Get a campaign
 - Create a campaign
+- Change a daily budget
+- Manage campaign products
 - Enable or pause a campaign
 - Get campaign metrics
 - Search with GAQL
@@ -29,6 +31,8 @@ from this reference. Inputs reject extra properties.
 | `google_ads.get_campaign_metrics` | Get Campaign Metrics | No | Yes |
 | `google_ads.search` | Search | No | Yes |
 | `google_ads.create_campaign` | Create Campaign | Yes | No |
+| `google_ads.update_campaign_budget` | Update Campaign Budget | Yes | No |
+| `google_ads.manage_campaign_products` | Manage Campaign Products | Yes | No |
 | `google_ads.update_campaign_status` | Update Campaign Status | Yes | No |
 
 Use Search for a custom GAQL report, including daily
@@ -234,6 +238,84 @@ A successful check returns `validate_only: true`, `resource_name: null` and
 campaign's permanent `resource_name` and all permanent `resource_names` in
 request order. Use the numeric last segment of the campaign resource name
 for later actions that require `campaign_id`.
+
+## Change a daily budget
+
+Use `google_ads.search` to read `campaign.campaign_budget` for the selected campaign.
+Use the last part of that resource name as `campaign_budget_id`. Check which
+campaigns share the budget. A change affects all of them. Confirm the account
+currency and the new average daily amount. Use a positive integer string in
+micros. For example, 25000000 means 25 currency units. After an approved
+write, read `{{check_budget_1.resource_names[0]}}` for the budget resource name.
+
+```json
+{
+  "label": "check_budget",
+  "node_id": "google_ads.update_campaign_budget",
+  "inputs": {
+    "connection_id": "11111111-1111-4111-8111-111111111111",
+    "customer_id": "1234567890",
+    "campaign_budget_id": "456",
+    "amount_micros": "25000000",
+    "validate_only": true
+  },
+  "on_error": "stop",
+  "index_position": 1
+}
+```
+
+## Manage campaign products
+
+Use `google_ads.manage_campaign_products` for one existing Shopping ad group
+(`AD_GROUP`) or Performance Max asset group (`ASSET_GROUP`). Read the current
+tree first. For Shopping select listing groups from `ad_group_criterion`.
+For Performance Max select Shopping filters from `asset_group_listing_group_filter`.
+Use the number after the tilde in the Google resource name as the operation `id`. Each operation runs in array order.
+Keep the tree complete, including the other products branch.
+
+This example replaces an included Performance Max leaf with an excluded leaf
+under the same parent. Replace all IDs and the product value before validation.
+
+```json
+{
+  "label": "check_products",
+  "node_id": "google_ads.manage_campaign_products",
+  "inputs": {
+    "connection_id": "11111111-1111-4111-8111-111111111111",
+    "customer_id": "1234567890",
+    "group_type": "ASSET_GROUP",
+    "group_id": "19",
+    "product_operations": [
+      {"operation": "remove", "id": "5"},
+      {"operation": "create", "type": "UNIT_EXCLUDED", "parent_id": "4", "case_value": {"productItemId": {"value": "EXAMPLE-01"}}}
+    ],
+    "validate_only": true
+  },
+  "on_error": "stop",
+  "index_position": 1
+}
+```
+
+- Use `create` with `UNIT_INCLUDED`, `UNIT_EXCLUDED` or `SUBDIVISION`.
+  Supply the Google Ads REST dimension in `case_value`. For a new parent,
+  give it a negative `temporary_id` and reuse that string as `parent_id`.
+- Use `update` with an existing `id` and either `cpc_bid_micros` for Shopping
+  or `case_value` for Performance Max. Supply one dimension with at least one
+  field, such as `{"productItemId":{"value":"EXAMPLE-02"}}`. Google checks which
+  changes it permits.
+  To change inclusion, remove the leaf and create its replacement in one batch.
+- Use `remove` with an existing `id`. Remove children before their parent.
+
+Each batch accepts 1 to 10,000 operations. A rejected operation prevents the
+whole batch from taking effect.
+
+Both actions require Google Ads write access. Use the existing connection and
+add `login_customer_id` for manager access. Use a workflow run. Manual preview
+is disabled. Both actions default to `validate_only: true` and return an empty
+`resource_names` array on successful validation. Set it to false only after
+approval. Read `{{check_products_1.validate_only}}` and, after a write,
+`{{check_products_1.resource_names[0]}}`. Results follow request order.
+If the outcome is unknown, read the budget or product tree before any retry.
 
 ## Enable or pause a campaign
 
