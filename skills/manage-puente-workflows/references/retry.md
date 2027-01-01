@@ -93,6 +93,33 @@ new session (`reintentos_si_bloqueado`) happen inside one run before the
 script acts; they are not execution retries. Read the retry-safe column in
 [errors.md](errors.md#antibot-browser) for the other antibot errors.
 
+## MCP server steps
+
+A retry that runs an `mcp.call_tool` step calls the external tool again. Puente
+does not retry these steps by itself, apart from one repeat after an OAuth
+`401` that the server rejected before running the tool. Retry eligibility does
+not check whether the tool already ran.
+
+When the failed step has `value: "outcome_unknown"` and
+`metadata.external_effect_unknown: true`, the tool call reached the server and
+Puente does not know whether the tool ran. Retry from the failed step and from
+the start both call it again. Before you ask for authorization, tell the user
+what the tool does and ask them to check the destination, for example whether
+the issue, message, or record already exists. Do not treat a partial retry as
+safe because the earlier steps are reused.
+
+`integration_timeout`, `needs_reauth`, and `invalid_reference` happen before
+the tool runs, so the tool did not run. With an OAuth connection, a
+`needs_reauth` after a `401` means the renewed token was also rejected.
+`integration_unavailable` is safe to retry only when `metadata.phase` is not
+`call`; the OAuth renewal failures happen in the `connect` phase. In the `call`
+phase Puente already sent the tool call, and a malformed or compressed answer,
+or a request for interaction, can arrive after the tool ran: treat it like
+`outcome_unknown` and ask the user to check the destination first. After
+`rejected_by_provider`, `invalid_input` from the server, or `result_too_large`,
+the server did answer: check what a write tool changed before a retry. See
+[errors.md](errors.md#mcp-server).
+
 ## Authorize and submit one retry
 
 Before sending a POST, identify the source execution, saved version, chosen
