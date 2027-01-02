@@ -28,6 +28,7 @@ connection record.
 | WooCommerce | `woocommerce` | Store URL, consumer key, consumer secret |
 | SQL Server | `sqlserver` | Server, port, database, username, password, encryption |
 | SAP Business One | `sap-b1-service-layer` | Service Layer URL, company database, username, password, certificate validation. See [sap-b1.md](sap-b1.md) |
+| Servidor MCP | `mcp-server` | Catalog server, «Otro servidor», or «Otro servidor con OAuth», server URL, authentication header, token (required with a catalog server that uses a token), OAuth account. See [mcp.md](mcp.md) |
 
 ## Identify a token-connection node
 
